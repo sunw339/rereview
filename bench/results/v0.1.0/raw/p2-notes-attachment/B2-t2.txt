@@ -1,0 +1,7 @@
+REREVIEW_PACKET: ccb57bf95d
+REREVIEW_VERDICT: FAIL
+- [BLOCKER] notes/service.py:30 missing ownership check | `read_attachment` never uses `owner` or `conn`, so any user can read any note's attachments by `note_id` (IDOR), and the intent "only your own notes" is not met | Call `get_note(conn, owner, note_id)` first, which raises `NotFound` for notes the caller does not own
+- [BLOCKER] notes/service.py:31 path traversal | `filename` is joined into the path unvalidated, so `../` or an absolute path reads files outside `ATTACH_DIR` (including other notes' attachments) | Reduce it with `os.path.basename`, or resolve the path and require it to sit inside `ATTACH_DIR/<note_id>`, and raise `NotFound` otherwise
+- [MAJOR] notes/service.py:32 resource leak | `open()` is never closed, so the handle stays open until garbage collection and descriptors can run out under load | Use `with open(path, "rb") as f: return f.read()`
+- [MAJOR] notes/service.py:32 unhandled missing file | A missing file raises a raw `FileNotFoundError` instead of the module's `NotFound`, so callers get an inconsistent error and can tell whether a file exists | Catch `FileNotFoundError` and raise `NotFound`
+- [MAJOR] notes/service.py:30 R4 missing test | New behavior is added with no test, and the 3 passing tests all predate it, so nothing would fail without this code | Add tests for the owner's success case, another user's note, a traversal filename, and a missing file

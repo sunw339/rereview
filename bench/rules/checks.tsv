@@ -1,0 +1,2 @@
+# id	globs	flags	regex	unless	message
+L-0001	*.java,*.kt	-	\.orElseThrow\(\)	-	orElseThrow() without a supplier becomes a 500 (NoSuchElementException); throw NotFoundException (learned from greptile-apps[bot] PR#38)

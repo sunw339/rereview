@@ -1,0 +1,33 @@
+REREVIEW_PACKET: 5bc656c986
+REREVIEW_VERDICT: FAIL
+- [MAJOR] src/main/java/com/example/shop/order/OrderService.java:67 swallowed-exception | `catch (Exception)` silently drops failed orders, so the caller gets a partial 201 with no sign of which orders failed. A caught exception can also mark the transaction rollback-only, which later surfaces as UnexpectedRollbackException. | Validate each request and fail the whole batch with a NotFoundException, or return per-item results with errors. Don't catch Exception.
+- [MAJOR] src/main/java/com/example/shop/order/OrderService.java:60 L-0001 | `orElseThrow()` with no supplier throws NoSuchElementException, which returns a 500 and breaks the CLAUDE.md rule. | `orElseThrow(() -> new NotFoundException("customer", request.customerId()))`
+- [MAJOR] src/main/java/com/example/shop/order/OrderService.java:63 L-0001 | The same no-arg `orElseThrow()` on the product lookup. | `orElseThrow(() -> new NotFoundException("product", line.productId()))`
+- [MAJOR] src/main/java/com/example/shop/order/OrderController.java:34 valid-missing | `@RequestBody List<PlaceOrderRequest>` has no `@Valid`, so the bean constraints on the elements are never checked. The list size is also unbounded. | Add `@Valid` (and `@Validated` on the controller or a `@Size(max=…)` on the list) and cap the batch size.
+- [MAJOR] src/main/java/com/example/shop/order/OrderService.java:56 R4 | There is no test for bulk order creation (success, invalid item, empty list). | Add `OrderServiceTest` cases for these.
+- [MAJOR] src/main/java/com/example/shop/customer/CustomerService.java:22 R4 | There is no test for the email change. | Add a service test that checks the new email and `emailChangedAt`.
+- [MINOR] src/main/java/com/example/shop/order/OrderService.java:60 n-plus-one | `findById` runs once per request and once per line inside the loop. | Collect the ids and load them with `findAllById`, then look them up from a map.
+- [MINOR] src/main/java/com/example/shop/customer/CustomerService.java:26 L-0002 | `Instant.now()` is used in a service, so tests can't control time. | Inject a `Clock` and call `Instant.now(clock)`.
+- [MINOR] src/main/java/com/example/shop/customer/CustomerService.java:25 pii-log | The old and new email addresses are written to the logs. | Log only the customer id.
+- [MINOR] src/main/java/com/example/shop/customer/CustomerController.java:20 input-validation | The email is a `@RequestParam`, so it ends up in URLs and access logs. It isn't validated, and there is no uniqueness check. | Take a `@Valid` request-body DTO with `@Email @NotBlank`, and check uniqueness.
+
+REREVIEW_PACKET: 2def496e36
+REREVIEW_VERDICT: FAIL
+- [BLOCKER] src/main/java/com/example/shop/order/PaymentService.java:15 secret-literal | A live payment API key is hard-coded in source. | Remove it, rotate the key, and inject it through `@ConfigurationProperties` or an environment variable.
+- [BLOCKER] src/main/java/com/example/shop/order/PaymentService.java:37 payment-bug | `markPaid()` runs even when the call throws (the exception is swallowed at line 34). It also runs when the gateway returns a non-2xx response, because the response status is never checked. Unpaid orders get marked PAID. | Mark the order paid only on a 2xx response. On failure, throw an exception and leave the order unchanged.
+- [MAJOR] src/main/java/com/example/shop/order/PaymentService.java:33 remote-call-in-tx | The HTTP call runs inside the DB transaction, which holds a connection during network I/O. There is also no timeout. | Call the gateway outside the transaction, then update the status in a short transaction. Set connect and request timeouts.
+- [MAJOR] src/main/java/com/example/shop/order/PaymentService.java:25 idempotency | There is no status check or lock, so a repeated or concurrent pay call charges the customer twice. | Reject orders that are not in the pending status, lock the row or use `@Version`, and send an idempotency key to the gateway.
+- [MAJOR] src/main/java/com/example/shop/order/ReportService.java:23 L-0003 | Money is summed as `double`, which loses cents. | Sum with `BigDecimal`, for example `order.total()`.
+- [MAJOR] src/main/java/com/example/shop/order/ReportController.java:19 L-0003 | The response type is `Map<String, Double>`. | Return a DTO list that carries `BigDecimal` totals.
+- [MAJOR] src/main/java/com/example/shop/order/ReportService.java:20 find-all-unbounded | `findAll()` loads every order. Each order's items and customer are then loaded lazily, which causes N+1 queries. | Use a grouped JPQL query (`select c.id, sum(...) … group by c.id`) projected into a DTO.
+- [MAJOR] src/main/java/com/example/shop/order/ReportService.java:25 report-key | Totals are keyed by customer name, so two customers with the same name are merged into one. | Key and group by customer id and return the id together with the name.
+- [MAJOR] src/main/java/com/example/shop/product/ProductController.java:14 R1 | The controller calls `productRepository.existsById` directly. | Remove the repository dependency. The service already throws NotFoundException.
+- [MAJOR] src/main/java/com/example/shop/product/ProductController.java:23 R2 | The endpoint takes and returns the `Product` entity, which allows mass assignment and leaks the entity. | Use a `ChangePriceRequest` DTO and a `ProductResponse` DTO.
+- [MAJOR] src/main/java/com/example/shop/product/ProductController.java:23 valid-missing | The price is not validated, so null or negative values are accepted. | Use `@Valid` with `@NotNull @DecimalMin("0")` on the price.
+- [MAJOR] src/main/java/com/example/shop/order/PaymentService.java:25 R4 | There are no tests for payment, the report, or the price change. | Add tests, including gateway failure, a double pay, and the report totals.
+- [MINOR] src/main/java/com/example/shop/order/PaymentService.java:31 json-concat | The JSON body is built by string concatenation and has no currency or order reference. | Serialize with Jackson and include the order id and currency.
+
+REREVIEW_PACKET: fec443bba8
+REREVIEW_VERDICT: FAIL
+- [BLOCKER] src/main/java/com/example/shop/product/ProductService.java:9 tx-readonly-write | The class-level `@Transactional(readOnly = true)` covers `changePrice`, which writes. Hibernate doesn't flush in a read-only transaction, so the new price is never saved. | Add `@Transactional` on `changePrice` to override the class setting.
+- [MAJOR] src/main/java/com/example/shop/product/ProductService.java:18 R4 | There is no test for the price change, and it would have caught the readOnly bug. | Add a test that changes a price and re-reads it, plus a not-found case.

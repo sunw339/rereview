@@ -1,0 +1,80 @@
+diff --git a/src/main/java/com/example/shop/product/Product.java b/src/main/java/com/example/shop/product/Product.java
+index ae81b61..4e8cea1 100644
+--- a/src/main/java/com/example/shop/product/Product.java
++++ b/src/main/java/com/example/shop/product/Product.java
+@@ -26,6 +26,10 @@ public class Product {
+         this.price = price;
+     }
+ 
++    public void changePrice(BigDecimal price) {
++        this.price = price;
++    }
++
+     public Long getId() {
+         return id;
+     }
+diff --git a/src/main/java/com/example/shop/product/ProductController.java b/src/main/java/com/example/shop/product/ProductController.java
+new file mode 100644
+index 0000000..99ff9ea
+--- /dev/null
++++ b/src/main/java/com/example/shop/product/ProductController.java
+@@ -0,0 +1,29 @@
++package com.example.shop.product;
++
++import com.example.shop.common.NotFoundException;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.PutMapping;
++import org.springframework.web.bind.annotation.RequestBody;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RestController;
++
++@RestController
++@RequestMapping("/api/products")
++public class ProductController {
++
++    private final ProductRepository productRepository;
++    private final ProductService productService;
++
++    public ProductController(ProductRepository productRepository, ProductService productService) {
++        this.productRepository = productRepository;
++        this.productService = productService;
++    }
++
++    @PutMapping("/{id}/price")
++    public Product changePrice(@PathVariable Long id, @RequestBody Product body) {
++        if (!productRepository.existsById(id)) {
++            throw new NotFoundException("product", id);
++        }
++        return productService.changePrice(id, body.getPrice());
++    }
++}
+diff --git a/src/main/java/com/example/shop/product/ProductService.java b/src/main/java/com/example/shop/product/ProductService.java
+new file mode 100644
+index 0000000..2b68bc3
+--- /dev/null
++++ b/src/main/java/com/example/shop/product/ProductService.java
+@@ -0,0 +1,24 @@
++package com.example.shop.product;
++
++import com.example.shop.common.NotFoundException;
++import java.math.BigDecimal;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
++
++@Service
++@Transactional(readOnly = true)
++public class ProductService {
++
++    private final ProductRepository productRepository;
++
++    public ProductService(ProductRepository productRepository) {
++        this.productRepository = productRepository;
++    }
++
++    public Product changePrice(Long id, BigDecimal price) {
++        Product product = productRepository.findById(id)
++                .orElseThrow(() -> new NotFoundException("product", id));
++        product.changePrice(price);
++        return product;
++    }
++}

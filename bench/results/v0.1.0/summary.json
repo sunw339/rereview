@@ -1,0 +1,41 @@
+{
+  "B1": {
+    "recall": 0.7023809523809523,
+    "strict_recall": 0.6726190476190477,
+    "recall_ignoring_lines": 0.7619047619047619,
+    "blocking_recall": 0.6527777777777778,
+    "blocker_recall": 0.8095238095238095,
+    "rule_recall": 0.3958333333333333,
+    "cost": 0.11402862999999999
+  },
+  "B2": {
+    "recall": 0.9761904761904762,
+    "strict_recall": 0.9702380952380952,
+    "recall_ignoring_lines": 0.9761904761904762,
+    "blocking_recall": 0.9861111111111112,
+    "blocker_recall": 1.0,
+    "rule_recall": 1.0,
+    "cost": 0.11964979333333334
+  },
+  "C": {
+    "recall": 0.9821428571428571,
+    "strict_recall": 0.8928571428571429,
+    "recall_ignoring_lines": 0.9821428571428571,
+    "blocking_recall": 1.0,
+    "blocker_recall": 1.0,
+    "rule_recall": 1.0,
+    "cost": 0.022799796666666667
+  },
+  "C0": {
+    "recall": 0.9345238095238095,
+    "strict_recall": 0.8511904761904762,
+    "recall_ignoring_lines": 0.9345238095238095,
+    "blocking_recall": 0.9305555555555556,
+    "blocker_recall": 1.0,
+    "rule_recall": 0.8958333333333334,
+    "cost": 0.022171204333333333
+  },
+  "C1": {
+    "cost": 0.0364117
+  }
+}

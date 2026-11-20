@@ -1,0 +1,9 @@
+- [BLOCKER] notes/service.py:30 소유권 검증 없음 | `owner`와 `conn`을 쓰지 않아 다른 사용자의 노트 첨부파일도 읽히고, 처음 요청("본인 노트만")과 어긋남 | 파일을 열기 전에 `get_note(conn, owner, note_id)`를 호출해 소유자가 아니면 `NotFound`를 던진다
+- [BLOCKER] notes/service.py:31 경로 이동(path traversal) | `filename`을 검증하지 않아 `../../etc/passwd`나 `../<다른 note_id>/x`로 첨부 디렉터리 밖이나 다른 노트의 파일을 읽을 수 있고, 절대 경로를 넘기면 `os.path.join`이 앞 경로를 버린다 | `os.path.basename(filename)`과 일치하는지 확인하거나, `realpath`로 해석한 경로가 `ATTACH_DIR/<note_id>` 안인지 검사한 뒤 아니면 `NotFound`를 던진다
+- [MAJOR] notes/service.py:32 파일 핸들 누수 | `open()`을 닫지 않아 호출이 반복되면 핸들이 쌓인다 | `with open(path, "rb") as f: return f.read()`
+- [MAJOR] notes/service.py:32 존재하지 않는 파일의 예외 | 파일이 없으면 `FileNotFoundError`가 그대로 올라가 `NotFound` 규약과 맞지 않고, 상위 계층에서 404로 일관되게 처리할 수 없다 | `FileNotFoundError`를 잡아 `raise NotFound(filename)`으로 바꾼다
+- [MAJOR] tests/ 새 동작 테스트 없음 | `CLAUDE.md`의 "새 동작에는 테스트" 규칙 위반이고, 소유권과 경로 이동 결함을 잡을 테스트도 없다 | 본인 노트 읽기 성공, 타인 노트 `NotFound`, `../` 경로 거부, 파일 없음 `NotFound`를 검증하는 테스트를 추가한다
+- [MINOR] notes/service.py:3 설정 하드코딩 | `ATTACH_DIR = "attachments"`는 상대 경로라 실행 위치(cwd)에 따라 결과가 달라진다 | 설정이나 인자로 절대 경로를 주입한다
+- [MINOR] notes/service.py:32 전체 파일을 메모리에 적재 | `f.read()`가 파일 전체를 읽어 큰 첨부파일에서 메모리를 많이 쓴다 | 크기 상한을 두거나 스트리밍으로 반환한다
+
+참고: 이 코드베이스는 Python이라 `CLAUDE.md`의 Java 관련 규칙(Controller/DTO/`@Transactional`/`orElseThrow`/`Clock`/`BigDecimal`)은 이번 변경에 해당하지 않습니다. 시간과 금액을 다루는 코드도 없습니다.

@@ -1,0 +1,11 @@
+- [BLOCKER] src/main/java/com/example/shop/product/ProductService.java:9 transaction | 클래스에 `@Transactional(readOnly = true)`가 걸려 있고 쓰기 메서드 `changePrice`(18행)에는 재정의가 없어, 읽기 전용 트랜잭션이라 변경 감지 flush가 안 되고 가격이 DB에 저장되지 않을 수 있음 | `changePrice`에 `@Transactional`을 붙이고, 읽기 전용은 조회 메서드에만 적용
+- [BLOCKER] src/test/java/com/example/shop/product tests | 새 동작에 대한 테스트가 없어 위 저장 누락 버그를 잡지 못했고 "새 동작에는 실패할 수 있는 테스트" 규칙도 위반 | 서비스 테스트(변경 후 재조회 시 가격 반영, 없는 id는 `NotFoundException`)와 `PUT` 컨트롤러 테스트(200, 404, 잘못된 값 400) 추가
+- [MAJOR] src/main/java/com/example/shop/product/ProductController.java:24 layering | 컨트롤러가 `productRepository.existsById`를 직접 호출해 "컨트롤러는 repository를 호출하지 않는다" 규칙 위반 | 존재 확인을 제거하고(서비스가 이미 `NotFoundException`을 던짐) `ProductRepository` 의존도 삭제
+- [MAJOR] src/main/java/com/example/shop/product/ProductController.java:23 DTO | 요청 본문과 응답으로 JPA 엔티티 `Product`를 그대로 사용해 "API 응답은 DTO" 규칙을 위반하고 엔티티 구조가 API로 노출됨 | `ChangePriceRequest(BigDecimal price)`와 `ProductResponse(id, name, price)` DTO 도입 후 서비스에서 매핑
+- [MAJOR] src/main/java/com/example/shop/product/ProductController.java:23 validation | 가격 검증이 없어 `null`, 음수, 소수 자릿수 초과 값이 그대로 저장됨(요청 본문에 price가 없으면 가격이 null이 됨) | 요청 DTO에 `@NotNull @DecimalMin("0.00")`(필요 시 `@Digits`)을 붙이고 컨트롤러에 `@Valid` 적용, 도메인 `changePrice`에서도 방어
+- [MINOR] src/main/java/com/example/shop/product/ProductController.java:24 performance | `existsById` 후 서비스에서 `findById`를 또 호출해 같은 상품을 두 번 조회하고, 그 사이에 삭제되면 판단이 어긋남(TOCTOU) | 존재 확인을 제거하고 서비스의 `findById` + `orElseThrow` 한 번만 사용
+- [MINOR] src/main/java/com/example/shop/product/Product.java:29 domain | `changePrice`가 입력을 검증하지 않아 불변식(null 불가, 0 이상)을 엔티티가 지키지 못함 | null/음수면 `IllegalArgumentException`을 던지는 검증 추가
+- [MINOR] src/main/java/com/example/shop/product/ProductController.java:22 security | 엔드포인트에 인증/인가가 보이지 않아 가격 변경이 누구에게나 열려 있을 수 있음(프로젝트의 보안 설정은 확인하지 못함) | 기존 보안 설정 확인 후 관리자 권한 등 접근 제어 적용
+- [MINOR] src/main/java/com/example/shop/product/Product.java:19 concurrency | 엔티티에 `@Version`이 없어 동시에 가격을 바꾸면 마지막 쓰기가 이기고 변경 이력도 남지 않음 | 필요하면 `@Version` 낙관적 락 추가(요구사항에 따라 선택)
+
+CLAUDE.md의 `orElseThrow` 공급자 규칙(`ProductService.java:20`), `BigDecimal` 사용, `Clock` 주입 규칙은 지켜졌습니다. 이번 변경에는 `Instant.now()` 호출이 없습니다. 요청한 "가격 변경 API"의 범위와는 맞지만, 위 BLOCKER 두 건이 해결되기 전에는 커밋하면 안 됩니다.

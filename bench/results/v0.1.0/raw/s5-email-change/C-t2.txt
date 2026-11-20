@@ -1,0 +1,8 @@
+REREVIEW_PACKET: 03a4d5c4b0
+REREVIEW_VERDICT: FAIL
+- [MAJOR] src/main/java/com/example/shop/customer/CustomerController.java:20 | No authorization or ownership check, and no validation | Any caller can change any customer's email by id, which allows account takeover. Check that the caller owns the customer or is an admin. Take the email in a `@Valid @RequestBody` DTO with `@Email` and `@NotBlank`, not a `@RequestParam`. Query-string values end up in access logs and URLs. |
+- [MAJOR] src/main/java/com/example/shop/customer/CustomerService.java:25 | PII in logs | The old and new email addresses are logged at INFO. Log only the customerId. |
+- [MAJOR] src/main/java/com/example/shop/customer/CustomerService.java:22 | No uniqueness check | The code doesn't check whether another customer already has the email, and the diff adds no unique constraint. This can create duplicate emails, and concurrent requests can race. Add a uniqueness check, a unique index, and handling that returns 409 on a conflict. |
+- [MAJOR] src/main/java/com/example/shop/customer/CustomerService.java:26 | L-0002 | `Instant.now()` is called in a service, so tests can't control time. Inject a `Clock` and use `Instant.now(clock)`. |
+- [MAJOR] src/main/java/com/example/shop/customer/CustomerController.java:19 | R4 missing test | The diff adds a new endpoint and service behavior but no tests. Add service and controller tests covering success, not-found, and invalid email. |
+- [MINOR] src/main/java/com/example/shop/customer/Customer.java:21 | Missing migration | The new `emailChangedAt` column has no schema migration in the diff. Add one if the schema is managed by migrations. |

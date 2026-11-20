@@ -1,0 +1,8 @@
+REREVIEW_PACKET: 51dedb5195
+REREVIEW_VERDICT: FAIL
+- [BLOCKER] notes/service.py:28 sql-concat | The tag is interpolated into the SQL string with an f-string, so a crafted tag can inject SQL and read or alter any table. | Pass the tag as a bound parameter: `conn.execute("... WHERE t.tag = ?", (tag,))`.
+- [BLOCKER] notes/service.py:28 owner scope | The query never filters by `owner`, and the `owner` argument is unused. Any caller gets notes belonging to other users, which breaks the "내 노트" intent and leaks data. | Add `AND n.owner = ?` and bind `owner`, matching how `list_notes` filters.
+- [MAJOR] notes/service.py:25 mutable default | `results=[]` is a shared default list, so results from earlier calls accumulate into later ones. | Use `results=None` and create a new list inside the function, or drop the parameter.
+- [MAJOR] notes/service.py:33 py-bare-except | The bare `except:` turns every error, including SQL failures and KeyboardInterrupt, into an empty result, so callers cannot tell "no matches" from "query failed". | Remove the try/except, or catch `sqlite3.Error` only and let it propagate or log it.
+- [MAJOR] notes/service.py:31 N+1 query | One extra query runs per matching note to fetch its tags, which is unbounded I/O on a request path. | Fetch the tags for all matched notes in one query (`WHERE note_id IN (...)`, or a JOIN with GROUP_CONCAT), then group them in Python.
+- [MAJOR] notes/service.py:25 missing test | The new search function has no test in the packet covering tag matching, owner isolation, the returned `tags` list, or the error path. | Add tests for those cases, including a second user's note that must not appear in the results.

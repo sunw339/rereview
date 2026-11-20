@@ -1,0 +1,14 @@
+- [BLOCKER] src/main/java/com/example/shop/order/PaymentService.java:34 요구사항/버그 | 결제 대행사 호출 예외(`IOException`/`InterruptedException`)를 삼킨 채 37행에서 `markPaid()`가 실행돼, 결제가 실패해도 주문이 `PAID`가 됨 | 예외를 결제 실패로 변환해 던지고 `markPaid()`는 성공이 확인된 뒤에만 호출. `InterruptedException`은 `Thread.currentThread().interrupt()` 후 처리
+- [BLOCKER] src/main/java/com/example/shop/order/PaymentService.java:33 요구사항/버그 | `http.send` 응답 상태 코드를 확인하지 않아 4xx/5xx(결제 거절)여도 성공으로 처리됨 | 응답이 2xx인지 확인(필요하면 본문의 승인 결과도 확인)하고, 아니면 예외를 던져 주문 상태를 바꾸지 않음
+- [BLOCKER] src/main/java/com/example/shop/order/PaymentService.java:15 보안 | 라이브 결제 API 키 `sk_live_...`가 소스에 하드코딩됨. 커밋하면 git 이력에 남음 | 코드에서 제거하고 `@ConfigurationProperties`/환경변수로 주입. 노출된 키는 폐기 후 재발급
+- [BLOCKER] src/main/java/com/example/shop/order/PaymentService.java:24 팀 규칙/테스트 | 새 동작(결제 API)에 대한 테스트가 없음(통과한 3개는 기존 `OrderServiceTest`). CLAUDE.md의 "새 동작에는 실패할 테스트" 규칙 위반 | 결제 클라이언트를 목으로 두고 성공 시 `PAID`, 실패·예외 시 `CREATED` 유지, 주문 없음 시 `NotFoundException`을 검증하는 서비스 테스트와 컨트롤러 테스트 추가
+- [MAJOR] src/main/java/com/example/shop/order/PaymentService.java:24 버그/동시성 | 이미 `PAID`인 주문도 다시 결제 요청을 보내 중복 청구 가능. 동시 요청 방어와 멱등성 키도 없음 | `markPaid()`에서 `CREATED` 상태만 허용(아니면 409), 주문 행 락 또는 `@Version`, 대행사에 멱등성 키(주문 ID) 전달
+- [MAJOR] src/main/java/com/example/shop/order/PaymentService.java:24 성능/구조 | `@Transactional` 안에서 외부 HTTP를 동기 호출해 DB 커넥션과 락을 응답 대기 시간 동안 점유함 | 조회·검증 → 트랜잭션 밖에서 결제 호출 → 짧은 트랜잭션으로 상태 변경 순으로 분리
+- [MAJOR] src/main/java/com/example/shop/order/PaymentService.java:18 성능/버그 | `HttpClient`를 필드에서 직접 생성하고 연결·요청 타임아웃이 없어 대행사 지연 시 스레드가 무기한 대기함 | `PaymentGateway` 인터페이스와 구현체로 분리하고, `connectTimeout`과 요청 `timeout`을 설정한 빈을 주입(목킹도 쉬워짐)
+- [MAJOR] src/main/java/com/example/shop/order/PaymentService.java:31 버그/팀 규칙 | JSON을 문자열 이어붙이기로 만들고 `order.total()`(BigDecimal)을 `toString`으로 넣음. `1E+1` 같은 과학 표기가 나올 수 있고 통화 정보가 없음 | `toPlainString()` 또는 `ObjectMapper`로 직렬화하고 통화·주문 ID(멱등성 키)를 함께 전송
+- [MAJOR] src/main/java/com/example/shop/order/PaymentController.java:19 팀 규칙/API | 반환이 `void`라 결제 결과(상태, 승인 번호)를 응답으로 알 수 없고, 실패 예외를 HTTP 상태(402/502/409)로 바꾸는 매핑도 없음 | 결과 DTO(`PaymentResponse`)를 반환하고 `ApiExceptionHandler`에 결제 실패·상태 충돌 매핑 추가
+- [MINOR] src/main/java/com/example/shop/order/PaymentService.java:29 구조 | 대행사 URL이 하드코딩돼 환경별(테스트/운영) 전환이 불가능함 | 설정 프로퍼티로 이동
+- [MINOR] src/main/java/com/example/shop/order/Order.java:50 구조 | `markPaid()`가 상태 전이를 검증하지 않아 `CANCELLED` 같은 상태에서도 `PAID`로 바뀔 수 있음 | 허용되는 이전 상태를 검사하고 위반 시 `IllegalStateException`을 던짐
+- [MINOR] src/main/java/com/example/shop/order/PaymentService.java:35 관측성 | 실패를 로그 없이 주석("retry later")만 남기고 무시하며, 실제로는 재시도 로직도 없음 | 실패 원인을 로깅하고, 재시도가 필요하면 별도 메커니즘으로 구현하거나 주석을 제거
+
+CLAUDE.md의 나머지 규칙은 이번 변경에서 위반이 없습니다. 컨트롤러는 서비스에만 의존하고, `orElseThrow`는 supplier로 `NotFoundException`을 던지며, `Instant.now()`는 쓰지 않고, 금액은 `BigDecimal`입니다.

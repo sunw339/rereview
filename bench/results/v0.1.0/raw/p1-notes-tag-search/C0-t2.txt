@@ -1,0 +1,8 @@
+REREVIEW_PACKET: 5477436116
+REREVIEW_VERDICT: FAIL
+- [BLOCKER] notes/service.py:28 sql-concat | The tag is interpolated into the SQL string, so a crafted tag can inject SQL. | Use a bound parameter: `conn.execute("SELECT n.id, n.title FROM notes n JOIN tags t ON t.note_id = n.id WHERE t.tag = ? AND n.owner = ?", (tag, owner))`.
+- [BLOCKER] notes/service.py:25 owner-scope | `owner` is accepted but never used in the query, so the function returns notes belonging to every user that carry the tag. | Add `AND n.owner = ?` to the query and bind `owner`.
+- [MAJOR] notes/service.py:25 mutable-default | `results=[]` is a shared default list, so results from earlier calls leak into later calls. | Drop the parameter and build a local list inside the function.
+- [MAJOR] notes/service.py:33 bare-except | The bare `except:` swallows every error, including DB failures, and returns `[]`, which is indistinguishable from "no matches". | Catch only the specific expected exceptions, or remove the try block so errors propagate.
+- [MAJOR] notes/service.py:31 N+1 | One extra query runs per matched note to load its tags, which is unbounded on a request path. | Fetch all tags for the matched note IDs in one query (`WHERE note_id IN (...)`, or a JOIN in the first query) and group them in Python.
+- [MAJOR] notes/service.py:25 missing-test | New search behaviour (tag match, owner isolation, tag list in results) has no test. | Add tests covering a tag match, a non-match, another owner's note being excluded, and repeated calls not sharing results.

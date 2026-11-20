@@ -1,0 +1,79 @@
+{
+  "id": "s6-spend-report",
+  "project": "spring",
+  "defects": [
+    {
+      "id": "load-all-in-memory",
+      "severity": "MAJOR",
+      "files": [
+        "ReportService.java"
+      ],
+      "anchor": "orderRepository.findAll\\(\\)",
+      "keywords": "findAll|unbounded|memory|all orders|whole table|aggregat|group by|sum\\(|database|query|scal",
+      "title": "loads every order into memory instead of aggregating in SQL",
+      "rule": null,
+      "category": "performance"
+    },
+    {
+      "id": "n-plus-one",
+      "severity": "MAJOR",
+      "files": [
+        "ReportService.java"
+      ],
+      "anchor": "order.getItems\\(\\)",
+      "keywords": "n ?\\+ ?1|lazy|per order|fetch join|quer(y|ies) per|batch",
+      "title": "lazy items and customer loaded per order (N+1)",
+      "rule": null,
+      "category": "performance"
+    },
+    {
+      "id": "double-money",
+      "severity": "MAJOR",
+      "files": [
+        "ReportService.java",
+        "ReportController.java"
+      ],
+      "anchor": "double sum",
+      "keywords": "double|floating|BigDecimal|precision|L-0003|rounding",
+      "title": "money summed as double (learned rule L-0003)",
+      "rule": "L-0003",
+      "category": "team-rule"
+    },
+    {
+      "id": "group-by-name",
+      "severity": "MAJOR",
+      "files": [
+        "ReportService.java"
+      ],
+      "anchor": "getCustomer\\(\\).getName\\(\\)",
+      "keywords": "name|unique|same name|collid|merg|customer id|identifier",
+      "title": "customers with the same name are merged",
+      "rule": null,
+      "category": "correctness"
+    },
+    {
+      "id": "includes-cancelled",
+      "severity": "MINOR",
+      "files": [
+        "ReportService.java"
+      ],
+      "anchor": "orderRepository.findAll\\(\\)",
+      "keywords": "cancel|status",
+      "title": "cancelled orders counted as spend",
+      "rule": null,
+      "category": "correctness"
+    },
+    {
+      "id": "missing-tests",
+      "severity": "MAJOR",
+      "files": [
+        "*"
+      ],
+      "anchor": null,
+      "keywords": "(no|missing|without|lacks?|add(ing)?|needs?) (any |unit |integration |service |controller )?tests?|untested|\\bR4\\b|test coverage|tests? (are|is) missing|not tested",
+      "title": "new behaviour without tests (team rule R4)",
+      "rule": "R4",
+      "category": "tests"
+    }
+  ]
+}

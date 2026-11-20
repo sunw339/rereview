@@ -1,0 +1,11 @@
+- [BLOCKER] notes/service.py:28 security | `tag`를 f-string으로 SQL에 직접 넣어서 SQL 인젝션이 가능합니다. | `WHERE t.tag = ?`로 바꾸고 `(tag,)`를 파라미터로 전달합니다.
+- [BLOCKER] notes/service.py:28 authz/요구사항 | 쿼리에 `owner` 조건이 없어서 다른 사용자의 노트와 태그까지 검색됩니다. "내 노트" 검색이라는 요구사항에 어긋나고 데이터가 노출됩니다. | `WHERE n.owner = ? AND t.tag = ?`로 바꾸고 `(owner, tag)`를 전달합니다.
+- [BLOCKER] notes/service.py:25 bug | 가변 기본 인자 `results=[]`가 호출 사이에 공유되어, 두 번째 호출부터 이전 결과(다른 사용자 것 포함)가 섞입니다. | 파라미터를 없애고 함수 안에서 `results = []`로 만듭니다.
+- [MAJOR] notes/service.py:34 bug | bare `except:`가 모든 예외를 삼키고 `[]`을 반환합니다. DB 오류나 인젝션 실패가 검색 결과 없음으로 보이고 `KeyboardInterrupt`까지 잡습니다. | try/except를 제거해 오류를 호출자에게 전파합니다.
+- [MAJOR] tests/ 팀 규칙 | 새 동작에 대한 테스트가 없습니다. 통과한 3개는 기존 테스트입니다. CLAUDE.md의 "새 동작에는 실패할 수 있는 테스트" 규칙에 어긋납니다. | 태그 일치, 전체 태그 목록 포함, 다른 owner 제외, 여러 호출 간 결과 비누적, 인젝션 문자열 입력을 검증하는 테스트를 추가합니다.
+- [MAJOR] notes/service.py:32 성능 | 노트마다 태그를 따로 조회하는 N+1 쿼리입니다. | 일치한 노트 id 전체를 `WHERE note_id IN (...)`으로 한 번에 조회해 묶거나, `GROUP_CONCAT`/서브쿼리로 한 번에 가져옵니다.
+- [MINOR] notes/service.py:28 bug | 한 노트에 같은 태그 행이 중복되면 JOIN 때문에 결과에 노트가 중복됩니다. | `SELECT DISTINCT`를 쓰거나 `EXISTS` 서브쿼리로 바꿉니다.
+- [MINOR] notes/service.py:28 구조/일관성 | `ORDER BY`가 없어서 결과 순서가 정해지지 않습니다. 인접한 `list_notes`는 `ORDER BY id`를 씁니다. | `ORDER BY n.id`를 추가합니다.
+- [MINOR] notes/service.py:25 구조 | 같은 파일의 다른 함수(`get_note`, `list_notes`)와 달리 `title`만 반환하고 `body`는 뺐습니다. 의도라면 괜찮지만 확인이 필요합니다. | 의도한 것이라면 docstring에 명시하고, 아니면 `body`를 포함합니다.
+
+커밋은 BLOCKER 3건과 테스트 추가 후에 하는 게 맞습니다. 원하시면 바로 수정하겠습니다.

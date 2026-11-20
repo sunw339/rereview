@@ -1,0 +1,6 @@
+REREVIEW_PACKET: d5fc5f7a6e
+REREVIEW_VERDICT: PASS
+- [MINOR] src/main/java/com/example/shop/product/ProductRepository.java:9 leading-wildcard-scan | `ContainingIgnoreCase` compiles to `lower(name) like '%q%'`, which no index can serve, so a large product table gets a full scan on every search (the `page` parameter is also uncapped, so deep offsets get slower) | if the catalog grows, switch to prefix search or a DB full-text index, and cap `page` or use keyset pagination
+
+REREVIEW_PACKET: 978ab60c06
+REREVIEW_VERDICT: PASS

@@ -285,15 +285,29 @@ project_instructions() {
 $files
 EOF
     [ -n "$list" ] || return 0
+    # Titles of every team rule (all files, before applies: filtering). A CLAUDE.md line that
+    # restates one is left out: the packet already has the rule, with its id, when it applies.
+    for f in "$HOME/.claude/rereview/rules.md" "$RR_REPO/.claude/rereview/rules.md" "$RR_REPO/.claude/rereview/rules.local.md"; do
+        [ -f "$f" ] && awk '/^## / {
+            t = substr($0, 4); sub(/^[A-Za-z]+-?[0-9]+[.:)]?[ \t]+/, "", t)
+            t = tolower(t); gsub(/[[:punct:][:space:]]/, "", t)
+            if (length(t) >= 12) print t }' "$f"
+    done > "$work/ruletitles"
     printf '%s' "$list" | awk '!seen[$0]++' | while IFS= read -r f; do
         echo "### $f"
-        awk '
+        awk -v tf="$work/ruletitles" '
+            BEGIN { while ((getline t < tf) > 0) T[++n] = t }
             /^[ \t]*```/ { code = !code; next }
             code { next }
             incom { if (index($0, "-->")) incom = 0; next }
             /^[ \t]*<!--/ { if (!index($0, "-->")) incom = 1; next }
             /^[ \t]*$/ { next }
-            { print }' "$f"
+            {
+                k = tolower($0); gsub(/[[:punct:][:space:]]/, "", k)
+                for (i = 1; i <= n; i++) if (index(k, T[i])) { dup++; next }
+                print
+            }
+            END { if (dup) print "(" dup " line(s) restating team rules left out)" }' "$f"
     done | awk -v cap="$cap" 'NR <= cap { print; next } { extra++ } END { if (extra) print "[" extra " more lines not included - move rules into .claude/rereview/rules.md with applies: to keep reviews small]" }'
 }
 
@@ -355,19 +369,27 @@ callers_for() {
     done
 }
 
+# Diff lines carry their real line number in the new file ("  71 +| code"), so
+# findings point at the source, not at the packet (the reviewer reads the packet
+# with its own line numbers, which are useless to the user).
 diff_for() {
     local st="$1" path="$2"
     {
         if [ "$st" = "D" ]; then
             echo "### $path (deleted)"
-            git show "$base:$path" 2>/dev/null | head -n 40 | sed 's/^/-/'
+            git show "$base:$path" 2>/dev/null | head -n 40 | awk '{ printf "      -| %s\n", $0 }'
             echo "[deleted file: first 40 lines shown]"
         elif git cat-file -e "$base:$path" 2>/dev/null; then
             echo "### $path"
-            git diff -U"$ctx_lines" --no-color "$base" -- "$path" 2>/dev/null | sed '1,/^+++ /d'
+            git diff -U"$ctx_lines" --no-color "$base" -- "$path" 2>/dev/null | sed '1,/^+++ /d' | awk '
+                /^@@/ { match($0, /\+[0-9]+/); n = substr($0, RSTART + 1, RLENGTH - 1) + 0; print "      @@"; next }
+                /^\\/ { next }
+                /^-/ { printf "      -| %s\n", substr($0, 2); next }
+                /^\+/ { printf "%5d +| %s\n", n++, substr($0, 2); next }
+                { printf "%5d  | %s\n", n++, substr($0, 2) }'
         else
             echo "### $path (new file)"
-            sed 's/^/+/' "$path"
+            awk '{ printf "%5d +| %s\n", NR, $0 }' "$path"
         fi
     } | awk -v max="$max_file_lines" -v p="$path" '
         NR <= max + 1 { print; next }
@@ -471,7 +493,7 @@ EOF
         echo "## Files in this packet"
         awk -F'\t' '{ printf "- %s %s (+%s/-%s)%s\n", $2, $3, $5, $6, ($7 == 1 ? " [risk signals]" : "") }' "$work/pk"
         echo
-        echo "## Diff (-U$ctx_lines, line numbers in hunk headers refer to the new file)"
+        echo "## Diff (-U$ctx_lines). Each line starts with its line number in the NEW file, then + (added), - (removed, no number) or a space (context). Report these numbers."
         echo '```diff'
         while IFS=$'\t' read -r _a st path _k _ad _rm _r <&3; do diff_for "$st" "$path"; done 3< "$work/pk"
         echo '```'

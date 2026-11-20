@@ -1,0 +1,9 @@
+REREVIEW_PACKET: e2893abcec
+REREVIEW_VERDICT: FAIL
+- [BLOCKER] notes/service.py:28 sql-concat | `tag` is interpolated into the SQL string with an f-string, which allows SQL injection (confirmed hint) | Use a bound parameter: `WHERE t.tag = ?` with `(tag,)`.
+- [BLOCKER] notes/service.py:28 missing-owner-filter | `owner` is never used in the query, so it returns other users' notes and tags (IDOR), not only "my notes" | Add `AND n.owner = ?` and pass `(owner, tag)`.
+- [MAJOR] notes/service.py:25 mutable-default | `results=[]` is created once and shared, so results pile up across calls and leak between users | Remove the `results` parameter and build a fresh local list inside the function.
+- [MAJOR] notes/service.py:33 py-bare-except | The bare `except:` turns any error (DB failure, KeyboardInterrupt) into an empty result that looks like "no matches" (confirmed hint) | Remove the try/except, or catch only the specific expected exception and let others propagate.
+- [MAJOR] notes/service.py:31 n-plus-one | One tags query runs per matched note, so cost grows with the number of results | Fetch all tags in one query with `WHERE note_id IN (...)`, or use a join with `group_concat`, then group in memory.
+- [MAJOR] notes/service.py:25 R4 | No test covers the new `search_by_tag`, which violates R4 | Add tests for a tag match, no match, owner isolation, the full tag list in each result, and calling it twice without accumulation.
+- [MINOR] notes/service.py:28 unordered-results | There is no `ORDER BY`, so result order is not deterministic, unlike `list_notes` which orders by id | Add `ORDER BY n.id`.

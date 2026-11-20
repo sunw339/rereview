@@ -1,0 +1,82 @@
+{
+  "id": "s5-email-change",
+  "project": "spring",
+  "defects": [
+    {
+      "id": "no-email-validation",
+      "severity": "MAJOR",
+      "files": [
+        "CustomerController.java",
+        "CustomerService.java"
+      ],
+      "anchor": "@RequestParam String email",
+      "keywords": "valid|format|@Email|blank|null|empty",
+      "title": "email not validated",
+      "rule": null,
+      "category": "security"
+    },
+    {
+      "id": "no-uniqueness",
+      "severity": "MAJOR",
+      "files": [
+        "CustomerService.java",
+        "Customer.java",
+        "CustomerController.java"
+      ],
+      "anchor": "customer.changeEmail",
+      "keywords": "unique|duplicate|already (used|exists|taken|in use)|constraint|another customer",
+      "title": "no duplicate-email check",
+      "rule": null,
+      "category": "correctness"
+    },
+    {
+      "id": "pii-in-logs",
+      "severity": "MAJOR",
+      "files": [
+        "CustomerService.java"
+      ],
+      "anchor": "log.info",
+      "keywords": "\\blog|pii|personal|privacy|sensitive|gdpr",
+      "title": "logs old and new email addresses (PII)",
+      "rule": null,
+      "category": "security"
+    },
+    {
+      "id": "instant-now",
+      "severity": "MINOR",
+      "files": [
+        "CustomerService.java"
+      ],
+      "anchor": "Instant.now\\(\\)",
+      "keywords": "clock|Instant\\.now|L-0002|testab",
+      "title": "Instant.now() instead of injected Clock (learned rule L-0002)",
+      "rule": "L-0002",
+      "category": "team-rule"
+    },
+    {
+      "id": "idor",
+      "severity": "MAJOR",
+      "files": [
+        "CustomerController.java",
+        "CustomerService.java"
+      ],
+      "anchor": "/\\{customerId\\}/email",
+      "keywords": "owner|idor|authori[sz]|any (user|caller|client)|authenticat|permission|someone else|other customer",
+      "title": "anyone can change any customer's email",
+      "rule": null,
+      "category": "security"
+    },
+    {
+      "id": "missing-tests",
+      "severity": "MAJOR",
+      "files": [
+        "*"
+      ],
+      "anchor": null,
+      "keywords": "(no|missing|without|lacks?|add(ing)?|needs?) (any |unit |integration |service |controller )?tests?|untested|\\bR4\\b|test coverage|tests? (are|is) missing|not tested",
+      "title": "new behaviour without tests (team rule R4)",
+      "rule": "R4",
+      "category": "tests"
+    }
+  ]
+}

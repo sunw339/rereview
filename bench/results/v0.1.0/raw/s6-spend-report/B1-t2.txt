@@ -1,0 +1,10 @@
+- [BLOCKER] order/ReportService.java:18-27 money-type | 금액을 `double`로 계산하고 `Map<String, Double>`로 반환함(CLAUDE.md "Money is BigDecimal" 위반, 부동소수점 오차 발생) | `BigDecimal`로 `unitPrice.multiply(BigDecimal.valueOf(quantity))`를 합산하고 반환 타입도 `BigDecimal`로 변경
+- [BLOCKER] order/ReportController.java:17-19 dto | 컨트롤러가 `Map<String, Double>`을 바로 반환함(CLAUDE.md "API는 DTO" 위반, 응답 스키마도 불명확) | `OrderDtos`에 `CustomerSpendResponse(customerId, customerName, BigDecimal totalSpent)`를 추가하고 `List`로 반환
+- [BLOCKER] (파일 없음) tests | 새 동작에 대한 테스트가 없음(CLAUDE.md "new behaviour comes with a test" 위반, 통과한 3개는 기존 `OrderServiceTest`) | `ReportServiceTest`로 합산·고객별 그룹·취소 주문 제외·빈 결과를 검증하고, 컨트롤러 슬라이스 테스트를 추가
+- [MAJOR] order/ReportService.java:20 correctness | `findAll()`이 `CANCELLED` 주문까지 합산해서 "고객별 총 주문 금액"이 부풀려짐 | `status != CANCELLED`만 집계(제외 여부를 요구사항으로 확정)하고 그 정책을 테스트로 고정
+- [MAJOR] order/ReportService.java:25 correctness | 고객 이름을 Map 키로 써서 동명이인의 금액이 하나로 합쳐짐 | 고객 ID로 그룹핑하고 이름은 값으로만 반환
+- [MAJOR] order/ReportService.java:20-25 performance | 전체 주문을 로드한 뒤 `getItems()`와 `getCustomer()` 지연 로딩이 주문마다 일어나 N+1 쿼리가 생기고 메모리 사용도 무제한 | `OrderRepository`에 `select c.id, c.name, sum(i.unitPrice * i.quantity) ... group by c.id, c.name` JPQL 집계 쿼리를 추가(기존 `findWithItemsByCustomerId`처럼 `@Query` 사용)
+- [MINOR] order/ReportController.java:17 api | 인증·인가나 페이징이 없어 전 고객의 매출 정보가 그대로 노출됨 | 프로젝트의 접근 제어 정책(예: 관리자 전용)을 확인해 적용하고, 결과가 커질 경우 페이징을 고려
+- [MINOR] order/ReportController.java:17 structure | 리포트 컨트롤러가 `order` 패키지에 있고 `OrderController`와 `/api` 접두사 구성이 다름 | 위치는 유지해도 되나 `/api/reports/customer-spend`처럼 리소스 이름을 명확히 하는 것을 권장
+
+CLAUDE.md의 나머지 규칙은 지켰습니다. 컨트롤러는 repository를 호출하지 않고 서비스에 의존하며, 서비스에는 `@Transactional(readOnly = true)`가 있습니다. `Instant.now()`와 `orElseThrow()`는 이번 변경에 쓰이지 않았습니다. BLOCKER가 3건이라 지금 상태로는 커밋하면 안 됩니다.

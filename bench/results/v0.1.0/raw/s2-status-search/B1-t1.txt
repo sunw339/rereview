@@ -1,0 +1,11 @@
+- [BLOCKER] OrderService.java:59-62 보안 | `status`를 JPQL 문자열에 그대로 이어 붙여 JPQL 인젝션이 가능하고, 입력값 검증도 없음 | `OrderStatus` enum 파라미터와 `OrderRepository` 파생 쿼리 또는 바인드 파라미터를 사용
+- [BLOCKER] OrderController.java:33-35 요구사항 | 고객 범위 없이 `/orders/search`가 모든 고객의 주문을 반환함. 요청은 "고객이 자기 주문"을 검색하는 것이었음 | `/customers/{customerId}/orders?status=`로 바꾸고 `customerId`를 조건에 포함
+- [BLOCKER] OrderService.java:59 규칙(테스트) | 새 동작에 대한 테스트가 없음. 통과한 것은 기존 테스트뿐이고, CLAUDE.md의 "테스트 없이는 안 됨" 규칙에 걸림 | 서비스 테스트(상태 필터, 고객 격리, 잘못된 상태값)와 컨트롤러 테스트를 추가
+- [MAJOR] OrderService.java:60 버그 | `o.status = 'PAID'`처럼 enum 컬럼을 문자열 리터럴과 비교함. Hibernate 6에서는 타입 불일치 예외가 날 가능성이 높음. 테스트가 없어 확인되지 않았음 | enum 값을 바인딩하는 파생 쿼리로 교체
+- [MAJOR] OrderController.java:34 버그 | `status`를 `String`으로 받아서, 잘못된 값이 들어오면 400이 아니라 500이 날 수 있음 | 파라미터 타입을 `OrderStatus`로 바꿔 Spring이 400으로 처리하게 함
+- [MAJOR] OrderService.java:28-29 구조 | 서비스에 `EntityManager`를 직접 주입했음. 같은 클래스는 `OrderRepository`를 쓰는 구조이고, 필드 주입 때문에 생성자 주입 규칙도 깨짐 | `EntityManager`를 제거하고 `OrderRepository`에 쿼리 메서드를 추가
+- [MAJOR] OrderService.java:59-63 성능 | `OrderResponse.from`이 items를 순회하는데, 쿼리가 items를 fetch하지 않아 N+1이 생길 수 있음. `ordersOf`는 `findWithItemsByCustomerId`로 이를 피하고 있음 | `findWithItemsByCustomerIdAndStatus`처럼 fetch join을 쓰는 메서드를 사용
+- [MINOR] OrderService.java:59 정정 | 직전 답변에서 `@Transactional(readOnly = true)`가 빠졌다고 했으나 틀렸음. 클래스 레벨(21행)에 이미 있어서 이 메서드에도 적용됨 | 조치 불필요
+- [MINOR] OrderController.java:33 구조 | `/orders/search`는 기존 `/customers/{id}/orders` 경로 체계와 일관되지 않음 | 위 고객 범위 수정으로 함께 해결됨
+
+참고로 이전에 말한 "읽기 전용 트랜잭션 누락"은 철회합니다. 나머지 지적은 그대로 유효합니다. 수정은 아직 하지 않았습니다.

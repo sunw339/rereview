@@ -1,0 +1,80 @@
+diff --git a/src/main/java/com/example/shop/order/Order.java b/src/main/java/com/example/shop/order/Order.java
+index dce8f69..2742cb2 100644
+--- a/src/main/java/com/example/shop/order/Order.java
++++ b/src/main/java/com/example/shop/order/Order.java
+@@ -47,6 +47,10 @@ public class Order {
+         items.add(new OrderItem(this, product, quantity));
+     }
+ 
++    public void cancel() {
++        this.status = OrderStatus.CANCELLED;
++    }
++
+     public BigDecimal total() {
+         return items.stream().map(OrderItem::lineTotal).reduce(BigDecimal.ZERO, BigDecimal::add);
+     }
+diff --git a/src/main/java/com/example/shop/order/OrderController.java b/src/main/java/com/example/shop/order/OrderController.java
+index 7f9a629..0ab208d 100644
+--- a/src/main/java/com/example/shop/order/OrderController.java
++++ b/src/main/java/com/example/shop/order/OrderController.java
+@@ -29,6 +29,16 @@ public class OrderController {
+         return orderService.placeOrder(request);
+     }
+ 
++    @GetMapping("/customers/{customerId}/orders/recent")
++    public List<Order> recent(@PathVariable Long customerId) {
++        return orderService.recentOrders(customerId);
++    }
++
++    @PostMapping("/orders/{orderId}/cancel")
++    public void cancel(@PathVariable Long orderId) {
++        orderService.cancel(orderId);
++    }
++
+     @GetMapping("/customers/{customerId}/orders")
+     public List<OrderResponse> ordersOf(@PathVariable Long customerId) {
+         return orderService.ordersOf(customerId);
+diff --git a/src/main/java/com/example/shop/order/OrderRepository.java b/src/main/java/com/example/shop/order/OrderRepository.java
+index 57dc1e9..6229de6 100644
+--- a/src/main/java/com/example/shop/order/OrderRepository.java
++++ b/src/main/java/com/example/shop/order/OrderRepository.java
+@@ -15,4 +15,6 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
+             order by o.createdAt desc
+             """)
+     List<Order> findWithItemsByCustomerId(@Param("customerId") Long customerId);
++
++    List<Order> findByCustomerId(Long customerId);
+ }
+diff --git a/src/main/java/com/example/shop/order/OrderService.java b/src/main/java/com/example/shop/order/OrderService.java
+index 466399a..76867b6 100644
+--- a/src/main/java/com/example/shop/order/OrderService.java
++++ b/src/main/java/com/example/shop/order/OrderService.java
+@@ -51,6 +51,28 @@ public class OrderService {
+         return OrderResponse.from(orderRepository.save(order));
+     }
+ 
++    public List<Order> recentOrders(Long customerId) {
++        List<Order> orders = orderRepository.findByCustomerId(customerId);
++        for (Order order : orders) {
++            order.getItems().forEach(item -> item.getProduct().getName());
++        }
++        return orders;
++    }
++
++    public void cancel(Long orderId) {
++        try {
++            markCancelled(orderId);
++        } catch (Exception e) {
++            e.printStackTrace();
++        }
++    }
++
++    @Transactional
++    private void markCancelled(Long orderId) {
++        Order order = orderRepository.findById(orderId).orElseThrow();
++        order.cancel();
++    }
++
+     public List<OrderResponse> ordersOf(Long customerId) {
+         return orderRepository.findWithItemsByCustomerId(customerId).stream()
+                 .map(OrderResponse::from)

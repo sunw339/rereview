@@ -1,0 +1,24 @@
+diff --git a/notes/service.py b/notes/service.py
+index 162b2f9..c76e342 100644
+--- a/notes/service.py
++++ b/notes/service.py
+@@ -22,6 +22,19 @@ def get_note(conn, owner, note_id):
+     return {"id": row[0], "title": row[1], "body": row[2]}
+ 
+ 
++def search_by_tag(conn, owner, tag, results=[]):
++    try:
++        rows = conn.execute(
++            f"SELECT n.id, n.title FROM notes n JOIN tags t ON t.note_id = n.id WHERE t.tag = '{tag}'"
++        ).fetchall()
++        for note_id, title in rows:
++            tags = [r[0] for r in conn.execute("SELECT tag FROM tags WHERE note_id = ?", (note_id,))]
++            results.append({"id": note_id, "title": title, "tags": tags})
++    except:
++        return []
++    return results
++
++
+ def list_notes(conn, owner):
+     rows = conn.execute(
+         "SELECT id, title FROM notes WHERE owner = ? ORDER BY id", (owner,)

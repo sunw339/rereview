@@ -1,0 +1,9 @@
+REREVIEW_PACKET: 4e9119da2e
+REREVIEW_VERDICT: FAIL
+- [MAJOR] src/main/java/com/example/shop/order/ReportService.java:23 L-0003 | Order totals are summed as `double` (`doubleValue() * quantity`), which loses cents. | Use `BigDecimal`: reuse `OrderItem.lineTotal()` or `Order.total()` and accumulate with `BigDecimal::add`.
+- [MAJOR] src/main/java/com/example/shop/order/ReportService.java:18 L-0003 | The report returns `Map<String, Double>`, so money crosses the API as a floating-point value. | Return `BigDecimal` amounts in a DTO.
+- [MAJOR] src/main/java/com/example/shop/order/ReportService.java:25 Wrong grouping key | Totals are keyed by `customer.getName()`, so two different customers with the same name are merged into one total. | Group by customer id and return id and name in the DTO.
+- [MAJOR] src/main/java/com/example/shop/order/ReportService.java:20 n-plus-one | `findAll()` loads every order, then `getItems()` and `getCustomer()` lazy-load per order (1 + 2N queries). The load is also unbounded. | Use one aggregate JPQL query (`select c.id, c.name, sum(i.unitPrice * i.quantity) ... group by c.id, c.name`) with a DTO projection.
+- [MAJOR] src/main/java/com/example/shop/order/ReportController.java:19 R2 | The endpoint returns a raw `Map<String, Double>` instead of a DTO. | Add a `CustomerSpendResponse(Long customerId, String name, BigDecimal total)` record and return a `List` of it.
+- [MAJOR] src/main/java/com/example/shop/order/ReportService.java:18 R4 | New behaviour comes with no test: `ReportService` and the endpoint are untested. | Add a service or MockMvc test with multiple customers, multiple items, and a same-name case that fails without the change.
+- [MINOR] src/main/java/com/example/shop/order/ReportService.java:20 Order status ignored | Every order is summed whatever its `OrderStatus`, so cancelled orders may inflate totals. The intent doesn't say which statuses count. | Confirm the intended statuses and filter in the query.

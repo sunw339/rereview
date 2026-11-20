@@ -1,0 +1,11 @@
+- [BLOCKER] src/main/java/com/example/shop/order/ReportService.java:24 money-type | 금액을 `double`로 계산하고 `Map<String, Double>`로 반환합니다. CLAUDE.md의 BigDecimal 규칙을 어기고, 부동소수점 오차가 생깁니다. | 기존 `OrderItem.lineTotal()`/`Order.total()`을 재사용해 `BigDecimal`로 합산하고, 응답 타입도 `BigDecimal`로 바꿉니다.
+- [BLOCKER] src/test (ReportService/ReportController) missing-test | 새 동작을 검증하는 테스트가 없고, 통과한 3개는 기존 `OrderServiceTest`뿐입니다. CLAUDE.md의 "새 동작엔 테스트" 규칙 위반입니다. | 여러 주문과 여러 고객, 주문이 없는 경우를 검증하는 서비스 테스트와 컨트롤러 테스트를 추가합니다.
+- [MAJOR] src/main/java/com/example/shop/order/ReportController.java:19 dto-rule | 반환값이 `Map<String, Double>`이라 계약이 명시되지 않았고 필드 확장도 어렵습니다. CLAUDE.md는 DTO 응답을 요구합니다. | `OrderDtos` 스타일로 `CustomerSpend(customerId, name, totalSpent)` 레코드를 만들고 `List`로 반환합니다.
+- [MAJOR] src/main/java/com/example/shop/order/ReportService.java:23 grouping-key | `customer.getName()`으로 그룹핑해서 동명이인의 금액이 합쳐집니다. 고객 ID가 응답에 없어 호출자가 고객을 구분할 수 없습니다. | `customer.getId()`로 그룹핑하고, 응답에 id와 name을 함께 담습니다.
+- [MAJOR] src/main/java/com/example/shop/order/ReportService.java:22 performance | `findAll()` 뒤에 `order.getItems()`, `order.getCustomer()`, `item.getUnitPrice()`가 lazy 로딩되어 N+1 쿼리가 납니다. 주문 전체를 메모리에 올리므로 데이터가 커지면 문제가 됩니다. | `OrderRepository`에 `select c.id, c.name, sum(i.unitPrice * i.quantity) ... group by c.id, c.name` JPQL 집계 쿼리를 추가해 DB에서 합산합니다.
+- [MAJOR] src/main/java/com/example/shop/order/ReportService.java:22 requirements-fit | `OrderStatus.CANCELLED` 주문이 합계에 포함됩니다. "고객별 총 주문 금액"이 취소 주문을 포함해야 하는지 정해지지 않았고, 이대로면 지출액이 과대 집계됩니다. | 취소 주문을 제외할지 확인하고, 제외한다면 쿼리에 `status <> CANCELLED` 조건을 넣고 테스트로 고정합니다.
+- [MAJOR] src/main/java/com/example/shop/order/ReportController.java:18 security | `/api/reports/spend`가 전체 고객의 이름과 지출액을 인증이나 권한 확인 없이 노출합니다. 프로젝트에 spring-security 설정이 있는지는 확인하지 못했습니다. | 인증/관리자 권한 제한을 적용하거나, 이미 있다면 이 경로가 그 범위에 들어가는지 확인합니다.
+- [MINOR] src/main/java/com/example/shop/order/ReportService.java:1 structure | 리포트 클래스가 `order` 패키지에 들어 있고, 이름 키 `HashMap`이라 결과 순서가 불안정합니다. | 고객 계열 집계라면 `report` 패키지로 옮기거나, 정렬이 필요하면 지출액 내림차순 등 순서를 명시합니다.
+- [MINOR] src/main/java/com/example/shop/order/ReportService.java:20 api-design | 페이징이나 기간 필터가 없는 단일 전체 조회 엔드포인트입니다. | 필요하면 `from`/`to` 파라미터를 추가합니다.
+
+규칙 중 `Clock`과 `orElseThrow` 항목은 새 코드에서 해당되지 않아 위반이 없습니다. `readOnly` 트랜잭션은 올바르게 적용되어 있고, 컨트롤러는 서비스에만 의존합니다.

@@ -1,0 +1,3 @@
+REREVIEW_PACKET: 4faaa9a3d0
+REREVIEW_VERDICT: PASS
+- [MINOR] src/main/java/com/example/shop/product/ProductService.java:21 like-wildcards | `findByNameContainingIgnoreCase` doesn't escape `%` and `_`, because derived `Containing` queries don't escape them in the user's input. A search for `%` or `_` therefore matches every product or any single character. Authenticated callers could use this to force broad scans. | Use `findByNameContainingIgnoreCase` only after escaping the wildcards, or use a `@Query` with `ESCAPE '\\'`. Add a test for a query containing `%`.

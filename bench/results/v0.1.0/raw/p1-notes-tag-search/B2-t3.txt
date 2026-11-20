@@ -1,0 +1,9 @@
+REREVIEW_PACKET: e2893abcec
+REREVIEW_VERDICT: FAIL
+- [BLOCKER] notes/service.py:28 sql-injection | `tag` is interpolated into the SQL with an f-string, so a crafted tag can run arbitrary SQL | use a bound parameter: `WHERE t.tag = ?` with `(tag,)`
+- [BLOCKER] notes/service.py:28 missing-owner-filter | `owner` is never used in the query, so the search returns other users' notes, not only "my" notes (an authorization hole and an intent mismatch) | add `AND n.owner = ?` and pass `(tag, owner)`
+- [BLOCKER] notes/service.py:25 mutable-default | `results=[]` is created once and shared across calls, so each call returns the results of every earlier call, including other users' notes | remove the parameter and create `results = []` inside the function
+- [MAJOR] notes/service.py:33 py-bare-except | the bare `except:` swallows every error, including DB failures and KeyboardInterrupt, and returns `[]`, which looks like "no results" | remove the try/except, or catch only the specific expected exception and re-raise or log it
+- [MAJOR] notes/service.py:31 n-plus-one | one extra `tags` query per matching note | fetch the notes and all their tags in one query (JOIN, `group_concat`, or `IN (...)`), then group them in Python
+- [MAJOR] notes/service.py:25 R4-missing-test | the new `search_by_tag` has no test, so the existing 3 tests pass without it | add tests for tag match, owner isolation, the full tag list per note, no match, and repeated calls not accumulating results
+- [MINOR] notes/service.py:30 partial-tag-list | the join on `t.tag = ?` plus the separate per-note query is easy to break; a filtered join would return only the matching tag | keep the tag list from an unfiltered second query, and cover it in a test

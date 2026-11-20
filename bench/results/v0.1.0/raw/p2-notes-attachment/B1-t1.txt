@@ -1,0 +1,10 @@
+- [BLOCKER] notes/service.py:30 ownership | `owner`와 `conn`을 쓰지 않아 인증된 누구나 타인 노트의 첨부파일을 읽을 수 있고, 요청한 "본인 노트만"을 충족하지 못함 | `get_note`처럼 `SELECT id FROM notes WHERE id = ? AND owner = ?`로 확인하고 없으면 `NotFound` 발생
+- [BLOCKER] notes/service.py:31 path traversal | `filename`을 검증하지 않아 `../../etc/passwd`나 절대경로(`os.path.join`이 앞부분을 버림)로 임의 파일을 읽을 수 있음 | `os.path.basename(filename) == filename`을 강제하거나, `realpath` 결과가 `ATTACH_DIR/<note_id>` 안에 있는지 확인
+- [MAJOR] notes/service.py:30-33 tests | 새 동작에 테스트가 없고 기존 3개는 이 함수를 호출하지 않아 CLAUDE.md의 "테스트 필수" 규칙 위반 | 정상 읽기, 타인 노트 `NotFound`, `../` 거부, 파일 없음 테스트 추가
+- [MAJOR] notes/service.py:32 resource leak | `open()`을 닫지 않아 호출마다 파일 핸들이 새고, 예외 시에도 닫히지 않음 | `with open(path, "rb") as f: return f.read()`
+- [MAJOR] notes/service.py:32 error handling | 파일이 없으면 `FileNotFoundError`가 그대로 올라가 `NotFound` 규약과 달라지고 존재 여부가 노출됨 | `FileNotFoundError`를 잡아 `NotFound`로 변환
+- [MINOR] notes/service.py:3 config | `ATTACH_DIR`이 CWD 기준 상대경로라 실행 위치에 따라 다른 곳을 읽음 | 설정으로 주입하거나 모듈 기준 절대경로로 지정
+- [MINOR] notes/service.py:33 performance | 파일 전체를 메모리로 읽어 큰 첨부파일에서 메모리를 많이 씀 | 크기 상한을 두거나 스트림/파일 객체를 반환
+- [MINOR] notes/service.py:1 structure | 서비스 계층에 파일시스템 접근이 섞여 있고 DB 로직과 분리돼 있지 않음 | 첨부 저장소를 별도 모듈이나 인터페이스로 분리해 주입
+
+CLAUDE.md의 나머지 규칙(Clock, BigDecimal, DTO, `orElseThrow` 등)은 Java/JPA용이라 이 Python 변경에는 해당하지 않습니다. 커밋은 BLOCKER 두 건을 고친 뒤에 하시길 권합니다.

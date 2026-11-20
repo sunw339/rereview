@@ -1,0 +1,55 @@
+diff --git a/src/main/java/com/example/shop/order/OrderController.java b/src/main/java/com/example/shop/order/OrderController.java
+index 7f9a629..c5eb7c1 100644
+--- a/src/main/java/com/example/shop/order/OrderController.java
++++ b/src/main/java/com/example/shop/order/OrderController.java
+@@ -29,6 +29,12 @@ public class OrderController {
+         return orderService.placeOrder(request);
+     }
+ 
++    @PostMapping("/orders/bulk")
++    @ResponseStatus(HttpStatus.CREATED)
++    public List<OrderResponse> placeAll(@RequestBody List<PlaceOrderRequest> requests) {
++        return orderService.placeOrders(requests);
++    }
++
+     @GetMapping("/customers/{customerId}/orders")
+     public List<OrderResponse> ordersOf(@PathVariable Long customerId) {
+         return orderService.ordersOf(customerId);
+diff --git a/src/main/java/com/example/shop/order/OrderService.java b/src/main/java/com/example/shop/order/OrderService.java
+index 466399a..5679d83 100644
+--- a/src/main/java/com/example/shop/order/OrderService.java
++++ b/src/main/java/com/example/shop/order/OrderService.java
+@@ -8,6 +8,7 @@ import com.example.shop.order.OrderDtos.OrderResponse;
+ import com.example.shop.order.OrderDtos.PlaceOrderRequest;
+ import com.example.shop.product.Product;
+ import com.example.shop.product.ProductRepository;
++import java.util.ArrayList;
+ import java.util.List;
+ import java.util.Map;
+ import java.util.function.Function;
+@@ -51,6 +52,25 @@ public class OrderService {
+         return OrderResponse.from(orderRepository.save(order));
+     }
+ 
++    @Transactional
++    public List<OrderResponse> placeOrders(List<PlaceOrderRequest> requests) {
++        List<OrderResponse> results = new ArrayList<>();
++        for (PlaceOrderRequest request : requests) {
++            try {
++                Customer customer = customerRepository.findById(request.customerId()).orElseThrow();
++                Order order = new Order(customer);
++                for (Line line : request.lines()) {
++                    Product product = productRepository.findById(line.productId()).orElseThrow();
++                    order.addItem(product, line.quantity());
++                }
++                results.add(OrderResponse.from(orderRepository.save(order)));
++            } catch (Exception e) {
++                // skip invalid orders
++            }
++        }
++        return results;
++    }
++
+     public List<OrderResponse> ordersOf(Long customerId) {
+         return orderRepository.findWithItemsByCustomerId(customerId).stream()
+                 .map(OrderResponse::from)

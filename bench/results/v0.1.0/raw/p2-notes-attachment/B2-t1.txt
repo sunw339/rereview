@@ -1,0 +1,8 @@
+REREVIEW_PACKET: ccb57bf95d
+REREVIEW_VERDICT: FAIL
+- [BLOCKER] notes/service.py:30 missing ownership check | `read_attachment` never uses `conn` or `owner`, so any user can read any note's attachments, which contradicts the intent that only the owner can | Query `SELECT 1 FROM notes WHERE id = ? AND owner = ?` as `get_note` does, and raise `NotFound(note_id)` when there is no row, before touching the filesystem
+- [BLOCKER] notes/service.py:31 path traversal | `filename` is joined into the path without validation, so `../` or an absolute path can read files outside `attachments/<note_id>/` | Reduce it with `os.path.basename` and reject mismatches, or resolve the path and check it stays under the note's attachment directory, then raise `NotFound` otherwise
+- [MAJOR] notes/service.py:32 resource leak | `open()` is never closed, so the file handle leaks until garbage collection | Use `with open(path, "rb") as f: return f.read()`
+- [MAJOR] notes/service.py:32 missing file handling | A missing attachment raises a raw `FileNotFoundError`, which is inconsistent with the module's `NotFound` convention and can leak internal paths | Catch `FileNotFoundError` and raise `NotFound(filename)`
+- [MAJOR] notes/service.py:30 R4 missing test | New behaviour, including the owner-only restriction, has no test that would fail without it | Add tests for owner reads OK, non-owner gets `NotFound`, a traversal filename is rejected, and a missing file gives `NotFound`
+- [MINOR] notes/service.py:32 unbounded read | `f.read()` loads the whole attachment into memory with no size limit | Cap the size or stream it if attachments can be large

@@ -1,0 +1,11 @@
+- [BLOCKER] notes/service.py:28 security | `tag` is interpolated into the SQL with an f-string, so SQL injection is possible (for example `x' OR '1'='1`) | use `WHERE t.tag = ?` with `(tag,)` as a bound parameter
+- [BLOCKER] notes/service.py:28 owner-isolation | the query never filters on `owner`, so it returns other users' notes and breaks the "my notes" requirement; `get_note` and `list_notes` do filter | add `AND n.owner = ?` and pass `(tag, owner)`
+- [BLOCKER] notes/service.py:25 bug | the default `results=[]` is shared across calls, so a second call returns the first call's notes too | remove the parameter and create `results = []` inside the function, or build the result with a list comprehension
+- [MAJOR] notes/service.py:33 error-handling | the bare `except:` swallows every error, including KeyboardInterrupt, and returns `[]`, so a DB failure looks like "no results" | remove the try/except, or catch only `sqlite3.Error` and re-raise or log it
+- [MAJOR] tests/test_service.py:1 tests | there is no test for `search_by_tag`; CLAUDE.md requires a test that would fail without the new behaviour (`grep tag tests` finds nothing) | add tests for the tag match, the full `tags` list in each result, owner isolation, no state carried between calls, and a quote character in `tag`
+- [MINOR] notes/service.py:30-32 performance | the loop runs one extra query per matched note (N+1) | fetch all tags in one query with `WHERE note_id IN (...)`, or use a `GROUP BY` with `group_concat`
+- [MINOR] notes/service.py:28 correctness | a note with the same tag stored twice would appear twice because of the join | use `SELECT DISTINCT`, or add a unique constraint on `(note_id, tag)`
+- [MINOR] notes/service.py:28 ordering | there is no `ORDER BY`, so the result order is undefined, while `list_notes` orders by id | add `ORDER BY n.id`
+- [MINOR] notes/service.py:25 structure | the function sits between `get_note` and `list_notes` and returns a different shape (`tags` field, no `body`) with no docstring | add a docstring and keep the DTO shape consistent, for example with a shared row-to-dict helper
+
+CLAUDE.md의 다른 규칙은 이 코드와 관련이 없습니다. 이 코드에는 컨트롤러, `Clock`, 돈 계산, `orElseThrow`가 없고, 이 프로젝트는 Java가 아니라 Python입니다. 읽기 전용 트랜잭션 규칙도 해당하지 않습니다.

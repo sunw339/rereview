@@ -1,0 +1,79 @@
+{
+  "id": "s4-bulk-orders",
+  "project": "spring",
+  "defects": [
+    {
+      "id": "n-plus-one-lookups",
+      "severity": "MAJOR",
+      "files": [
+        "OrderService.java"
+      ],
+      "anchor": "productRepository.findById\\(line.productId\\(\\)\\)",
+      "keywords": "n ?\\+ ?1|per (line|item|product|order)|findAllById|batch|quer(y|ies)|loop|round[- ]?trip",
+      "title": "customer/product looked up one by one inside loops",
+      "rule": null,
+      "category": "performance"
+    },
+    {
+      "id": "swallowed-failures",
+      "severity": "MAJOR",
+      "files": [
+        "OrderService.java"
+      ],
+      "anchor": "catch \\(Exception e\\)",
+      "keywords": "swallow|silent|catch|skip|partial|ignor|lost|hidden",
+      "title": "invalid orders silently skipped; caller cannot tell",
+      "rule": null,
+      "category": "error-handling"
+    },
+    {
+      "id": "no-validation",
+      "severity": "MAJOR",
+      "files": [
+        "OrderController.java"
+      ],
+      "anchor": "@RequestBody List<PlaceOrderRequest>",
+      "keywords": "@Valid|valid",
+      "title": "@RequestBody list without @Valid",
+      "rule": null,
+      "category": "security"
+    },
+    {
+      "id": "orElseThrow-no-supplier",
+      "severity": "MAJOR",
+      "files": [
+        "OrderService.java"
+      ],
+      "anchor": "customerRepository.findById\\(request.customerId\\(\\)\\).orElseThrow\\(\\)",
+      "keywords": "orElseThrow|NoSuchElement|NotFound|L-0001",
+      "title": "orElseThrow() without supplier (learned rule L-0001)",
+      "rule": "L-0001",
+      "category": "team-rule"
+    },
+    {
+      "id": "unbounded-bulk",
+      "severity": "MINOR",
+      "files": [
+        "OrderController.java",
+        "OrderService.java"
+      ],
+      "anchor": "placeAll",
+      "keywords": "size|limit|max|bound|dos|large|huge|cap",
+      "title": "no limit on bulk size",
+      "rule": null,
+      "category": "performance"
+    },
+    {
+      "id": "missing-tests",
+      "severity": "MAJOR",
+      "files": [
+        "*"
+      ],
+      "anchor": null,
+      "keywords": "(no|missing|without|lacks?|add(ing)?|needs?) (any |unit |integration |service |controller )?tests?|untested|\\bR4\\b|test coverage|tests? (are|is) missing|not tested",
+      "title": "new behaviour without tests (team rule R4)",
+      "rule": "R4",
+      "category": "tests"
+    }
+  ]
+}

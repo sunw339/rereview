@@ -1,0 +1,16 @@
+앞서 "`recentOrders`에 `@Transactional(readOnly = true)`가 없다"고 한 것은 틀렸습니다. 클래스 레벨(`OrderService.java:19`)에 이미 있어서 상속됩니다. 이 점은 아래 취소 버그의 원인입니다.
+
+- [BLOCKER] OrderService.java:62-67 취소 미반영 | `cancel()`은 클래스 레벨 readOnly 트랜잭션에서 실행됩니다. `markCancelled`의 `@Transactional`은 private에 self-invocation이라 무시되므로, flush되지 않아 취소가 DB에 저장되지 않습니다. | `cancel()`에 `@Transactional`을 붙이고 `markCancelled`는 인라인으로 합칩니다.
+- [BLOCKER] OrderService.java:65-67 예외 삼킴 | `catch (Exception)`에서 `printStackTrace()`만 하므로 없는 주문이나 실패해도 클라이언트는 200을 받습니다. | try/catch를 제거해 예외가 전파되게 합니다.
+- [BLOCKER] OrderService.java:54-56 요청 불일치 | "최근 10개"인데 정렬과 limit이 없어 전체 주문을 정렬 없이 반환합니다. | `findTop10ByCustomerIdOrderByCreatedAtDesc`를 쓰거나 `Pageable`로 10개로 제한합니다.
+- [MAJOR] OrderController.java:33 DTO 규칙 위반 | JPA 엔티티 `Order`를 그대로 반환합니다. 순환 참조와 lazy 직렬화 위험이 있고 내부 필드가 노출됩니다. | `List<OrderResponse>`를 반환하고 `OrderResponse.from`으로 매핑합니다.
+- [MAJOR] OrderService.java:72 orElseThrow 규칙 위반 | 인자 없는 `orElseThrow()`라 `NoSuchElementException`이 발생하고 404로 매핑되지 않습니다. | `orElseThrow(() -> new NotFoundException("order", orderId))`로 바꿉니다.
+- [MAJOR] OrderService.java:56-58 N+1 | 주문마다 items와 product를 순회하며 lazy 로딩을 강제합니다. | 기존 `findWithItemsByCustomerId` 방식의 fetch join을 쓰고, 10개 제한은 ID 조회 후 fetch하는 두 단계로 합니다.
+- [MAJOR] Order.java:50-52 상태 검증 없음 | 이미 취소됐거나 배송 중인 주문도 취소됩니다. 재취소가 멱등인지도 정의되어 있지 않습니다. | 취소 가능한 상태만 허용하고, 그렇지 않으면 도메인 예외(409)를 던집니다.
+- [MAJOR] src/test 테스트 없음 | 새 API 두 개에 테스트가 하나도 없어서, 위 BLOCKER들이 잡히지 않은 채 기존 테스트만 통과했습니다. | 최근 10개 정렬·제한, 취소 영속화, 없는 주문 404, 이미 취소된 주문 케이스의 테스트를 추가합니다.
+- [MAJOR] OrderController.java:38 인가 없음 | `orderId`만으로 누구나 남의 주문을 취소할 수 있고, `customerId` 조회도 소유자 검증이 없습니다. | 인증된 고객 ID와 주문 소유자를 비교합니다. 인증 체계가 없다면 별도 이슈로 명시합니다.
+- [MINOR] OrderController.java:38-40 응답 코드 | 취소 성공 시 본문 없이 200을 반환합니다. | `@ResponseStatus(NO_CONTENT)`를 쓰거나 취소된 주문 DTO를 반환합니다.
+- [MINOR] OrderRepository.java:19 중복 쿼리 | `findByCustomerId`는 기존 `findWithItemsByCustomerId`와 역할이 겹치고 정렬도 없습니다. | 제거하고 top-10 쿼리로 대체합니다.
+- [MINOR] Order.java:37 Clock 규칙 | `Instant.now()`를 직접 사용합니다. 이번 변경에서 추가한 코드는 아니고 기존 코드입니다. | 변경 범위 밖이므로 참고만 하고, 취소 시각을 기록하게 되면 `Clock`을 주입합니다.
+
+돈 계산 코드는 이번 변경에 없어서 `BigDecimal` 규칙은 해당 사항이 없습니다. 커밋 전에 BLOCKER 3건과 DTO·`orElseThrow`·테스트 항목은 반드시 고쳐야 합니다.

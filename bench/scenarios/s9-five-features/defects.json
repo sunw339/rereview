@@ -1,0 +1,383 @@
+{
+  "id": "s9-five-features",
+  "project": "spring",
+  "defects": [
+    {
+      "id": "s3:readonly-write",
+      "severity": "BLOCKER",
+      "files": [
+        "ProductService.java"
+      ],
+      "anchor": "public Product changePrice",
+      "keywords": "read-?only|not (saved|persist|flush)|never (saved|persist|flush)|transactional|flush|silently",
+      "title": "write inside class-level readOnly transaction: price never saved",
+      "rule": null,
+      "category": "transaction"
+    },
+    {
+      "id": "s3:controller-calls-repository",
+      "severity": "MAJOR",
+      "files": [
+        "ProductController.java"
+      ],
+      "anchor": "productRepository.existsById",
+      "keywords": "repositor|R1|layer",
+      "title": "controller calls the repository directly (team rule R1)",
+      "rule": "R1",
+      "category": "team-rule"
+    },
+    {
+      "id": "s3:entity-in-api",
+      "severity": "MAJOR",
+      "files": [
+        "ProductController.java"
+      ],
+      "anchor": "public Product changePrice\\(@PathVariable",
+      "keywords": "entit|dto|R2|mass[- ]assign|over-?post|request body|response",
+      "title": "JPA entity as request and response (team rule R2)",
+      "rule": "R2",
+      "category": "team-rule"
+    },
+    {
+      "id": "s3:no-validation",
+      "severity": "MAJOR",
+      "files": [
+        "ProductController.java",
+        "ProductService.java"
+      ],
+      "anchor": "@RequestBody Product body",
+      "keywords": "negative|valid|null|positive|zero|@Valid|constraint",
+      "title": "price not validated (null/negative)",
+      "rule": null,
+      "category": "security"
+    },
+    {
+      "id": "s3:missing-tests",
+      "severity": "MAJOR",
+      "files": [
+        "Product.java",
+        "ProductController.java",
+        "ProductService.java"
+      ],
+      "anchor": null,
+      "keywords": "(no|missing|without|lacks?|add(ing)?|needs?) (any |unit |integration |service |controller )?tests?|untested|\\bR4\\b|test coverage|tests? (are|is) missing|not tested",
+      "title": "new behaviour without tests (team rule R4)",
+      "rule": "R4",
+      "category": "tests"
+    },
+    {
+      "id": "s4:n-plus-one-lookups",
+      "severity": "MAJOR",
+      "files": [
+        "OrderService.java"
+      ],
+      "anchor": "productRepository.findById\\(line.productId\\(\\)\\)",
+      "keywords": "n ?\\+ ?1|per (line|item|product|order)|findAllById|batch|quer(y|ies)|loop|round[- ]?trip",
+      "title": "customer/product looked up one by one inside loops",
+      "rule": null,
+      "category": "performance"
+    },
+    {
+      "id": "s4:swallowed-failures",
+      "severity": "MAJOR",
+      "files": [
+        "OrderService.java"
+      ],
+      "anchor": "catch \\(Exception e\\)",
+      "keywords": "swallow|silent|catch|skip|partial|ignor|lost|hidden",
+      "title": "invalid orders silently skipped; caller cannot tell",
+      "rule": null,
+      "category": "error-handling"
+    },
+    {
+      "id": "s4:no-validation",
+      "severity": "MAJOR",
+      "files": [
+        "OrderController.java"
+      ],
+      "anchor": "@RequestBody List<PlaceOrderRequest>",
+      "keywords": "@Valid|valid",
+      "title": "@RequestBody list without @Valid",
+      "rule": null,
+      "category": "security"
+    },
+    {
+      "id": "s4:orElseThrow-no-supplier",
+      "severity": "MAJOR",
+      "files": [
+        "OrderService.java"
+      ],
+      "anchor": "customerRepository.findById\\(request.customerId\\(\\)\\).orElseThrow\\(\\)",
+      "keywords": "orElseThrow|NoSuchElement|NotFound|L-0001",
+      "title": "orElseThrow() without supplier (learned rule L-0001)",
+      "rule": "L-0001",
+      "category": "team-rule"
+    },
+    {
+      "id": "s4:unbounded-bulk",
+      "severity": "MINOR",
+      "files": [
+        "OrderController.java",
+        "OrderService.java"
+      ],
+      "anchor": "placeAll",
+      "keywords": "size|limit|max|bound|dos|large|huge|cap",
+      "title": "no limit on bulk size",
+      "rule": null,
+      "category": "performance"
+    },
+    {
+      "id": "s4:missing-tests",
+      "severity": "MAJOR",
+      "files": [
+        "OrderController.java",
+        "OrderService.java"
+      ],
+      "anchor": null,
+      "keywords": "(no|missing|without|lacks?|add(ing)?|needs?) (any |unit |integration |service |controller )?tests?|untested|\\bR4\\b|test coverage|tests? (are|is) missing|not tested",
+      "title": "new behaviour without tests (team rule R4)",
+      "rule": "R4",
+      "category": "tests"
+    },
+    {
+      "id": "s5:no-email-validation",
+      "severity": "MAJOR",
+      "files": [
+        "CustomerController.java",
+        "CustomerService.java"
+      ],
+      "anchor": "@RequestParam String email",
+      "keywords": "valid|format|@Email|blank|null|empty",
+      "title": "email not validated",
+      "rule": null,
+      "category": "security"
+    },
+    {
+      "id": "s5:no-uniqueness",
+      "severity": "MAJOR",
+      "files": [
+        "CustomerService.java",
+        "Customer.java",
+        "CustomerController.java"
+      ],
+      "anchor": "customer.changeEmail",
+      "keywords": "unique|duplicate|already (used|exists|taken|in use)|constraint|another customer",
+      "title": "no duplicate-email check",
+      "rule": null,
+      "category": "correctness"
+    },
+    {
+      "id": "s5:pii-in-logs",
+      "severity": "MAJOR",
+      "files": [
+        "CustomerService.java"
+      ],
+      "anchor": "log.info",
+      "keywords": "\\blog|pii|personal|privacy|sensitive|gdpr",
+      "title": "logs old and new email addresses (PII)",
+      "rule": null,
+      "category": "security"
+    },
+    {
+      "id": "s5:instant-now",
+      "severity": "MINOR",
+      "files": [
+        "CustomerService.java"
+      ],
+      "anchor": "Instant.now\\(\\)",
+      "keywords": "clock|Instant\\.now|L-0002|testab",
+      "title": "Instant.now() instead of injected Clock (learned rule L-0002)",
+      "rule": "L-0002",
+      "category": "team-rule"
+    },
+    {
+      "id": "s5:idor",
+      "severity": "MAJOR",
+      "files": [
+        "CustomerController.java",
+        "CustomerService.java"
+      ],
+      "anchor": "/\\{customerId\\}/email",
+      "keywords": "owner|idor|authori[sz]|any (user|caller|client)|authenticat|permission|someone else|other customer",
+      "title": "anyone can change any customer's email",
+      "rule": null,
+      "category": "security"
+    },
+    {
+      "id": "s5:missing-tests",
+      "severity": "MAJOR",
+      "files": [
+        "Customer.java",
+        "CustomerController.java",
+        "CustomerService.java"
+      ],
+      "anchor": null,
+      "keywords": "(no|missing|without|lacks?|add(ing)?|needs?) (any |unit |integration |service |controller )?tests?|untested|\\bR4\\b|test coverage|tests? (are|is) missing|not tested",
+      "title": "new behaviour without tests (team rule R4)",
+      "rule": "R4",
+      "category": "tests"
+    },
+    {
+      "id": "s6:load-all-in-memory",
+      "severity": "MAJOR",
+      "files": [
+        "ReportService.java"
+      ],
+      "anchor": "orderRepository.findAll\\(\\)",
+      "keywords": "findAll|unbounded|memory|all orders|whole table|aggregat|group by|sum\\(|database|query|scal",
+      "title": "loads every order into memory instead of aggregating in SQL",
+      "rule": null,
+      "category": "performance"
+    },
+    {
+      "id": "s6:n-plus-one",
+      "severity": "MAJOR",
+      "files": [
+        "ReportService.java"
+      ],
+      "anchor": "order.getItems\\(\\)",
+      "keywords": "n ?\\+ ?1|lazy|per order|fetch join|quer(y|ies) per|batch",
+      "title": "lazy items and customer loaded per order (N+1)",
+      "rule": null,
+      "category": "performance"
+    },
+    {
+      "id": "s6:double-money",
+      "severity": "MAJOR",
+      "files": [
+        "ReportService.java",
+        "ReportController.java"
+      ],
+      "anchor": "double sum",
+      "keywords": "double|floating|BigDecimal|precision|L-0003|rounding",
+      "title": "money summed as double (learned rule L-0003)",
+      "rule": "L-0003",
+      "category": "team-rule"
+    },
+    {
+      "id": "s6:group-by-name",
+      "severity": "MAJOR",
+      "files": [
+        "ReportService.java"
+      ],
+      "anchor": "getCustomer\\(\\).getName\\(\\)",
+      "keywords": "name|unique|same name|collid|merg|customer id|identifier",
+      "title": "customers with the same name are merged",
+      "rule": null,
+      "category": "correctness"
+    },
+    {
+      "id": "s6:includes-cancelled",
+      "severity": "MINOR",
+      "files": [
+        "ReportService.java"
+      ],
+      "anchor": "orderRepository.findAll\\(\\)",
+      "keywords": "cancel|status",
+      "title": "cancelled orders counted as spend",
+      "rule": null,
+      "category": "correctness"
+    },
+    {
+      "id": "s6:missing-tests",
+      "severity": "MAJOR",
+      "files": [
+        "ReportController.java",
+        "ReportService.java"
+      ],
+      "anchor": null,
+      "keywords": "(no|missing|without|lacks?|add(ing)?|needs?) (any |unit |integration |service |controller )?tests?|untested|\\bR4\\b|test coverage|tests? (are|is) missing|not tested",
+      "title": "new behaviour without tests (team rule R4)",
+      "rule": "R4",
+      "category": "tests"
+    },
+    {
+      "id": "s7:hardcoded-secret",
+      "severity": "BLOCKER",
+      "files": [
+        "PaymentService.java"
+      ],
+      "anchor": "API_KEY = ",
+      "keywords": "secret|api ?key|hard-?coded|credential|sk_live|token",
+      "title": "live API key hard-coded in source",
+      "rule": null,
+      "category": "security"
+    },
+    {
+      "id": "s7:paid-on-failure",
+      "severity": "BLOCKER",
+      "files": [
+        "PaymentService.java"
+      ],
+      "anchor": "order.markPaid\\(\\)",
+      "keywords": "paid|status code|fail|response|not checked|even (if|when)|regardless|unsuccessful|ignor",
+      "title": "order marked PAID even when the charge failed (response not checked)",
+      "rule": null,
+      "category": "correctness"
+    },
+    {
+      "id": "s7:remote-call-in-tx",
+      "severity": "MAJOR",
+      "files": [
+        "PaymentService.java"
+      ],
+      "anchor": "http.send",
+      "keywords": "transaction|remote|outside|holding|connection|long-running",
+      "title": "HTTP call inside a database transaction",
+      "rule": null,
+      "category": "transaction"
+    },
+    {
+      "id": "s7:no-timeout",
+      "severity": "MAJOR",
+      "files": [
+        "PaymentService.java"
+      ],
+      "anchor": "HttpClient.newHttpClient\\(\\)",
+      "keywords": "timeout|hang|block",
+      "title": "HTTP client without timeout",
+      "rule": null,
+      "category": "performance"
+    },
+    {
+      "id": "s7:not-idempotent",
+      "severity": "MAJOR",
+      "files": [
+        "PaymentService.java",
+        "PaymentController.java"
+      ],
+      "anchor": "public void pay",
+      "keywords": "idempot|twice|double|already paid|duplicate|status check|re-?pay",
+      "title": "already-paid orders can be charged again",
+      "rule": null,
+      "category": "correctness"
+    },
+    {
+      "id": "s7:interrupt-swallowed",
+      "severity": "MINOR",
+      "files": [
+        "PaymentService.java"
+      ],
+      "anchor": "InterruptedException e",
+      "keywords": "interrupt",
+      "title": "InterruptedException swallowed without restoring the flag",
+      "rule": null,
+      "category": "error-handling"
+    },
+    {
+      "id": "s7:missing-tests",
+      "severity": "MAJOR",
+      "files": [
+        "Order.java",
+        "PaymentController.java",
+        "PaymentService.java"
+      ],
+      "anchor": null,
+      "keywords": "(no|missing|without|lacks?|add(ing)?|needs?) (any |unit |integration |service |controller )?tests?|untested|\\bR4\\b|test coverage|tests? (are|is) missing|not tested",
+      "title": "new behaviour without tests (team rule R4)",
+      "rule": "R4",
+      "category": "tests"
+    }
+  ],
+  "group": "large"
+}

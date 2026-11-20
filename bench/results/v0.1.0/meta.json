@@ -1,0 +1,27 @@
+{
+  "started": "2026-11-20 08:43:47",
+  "model": "sonnet",
+  "trials": 3,
+  "conditions": [
+    "A",
+    "B1",
+    "B2",
+    "C",
+    "C0",
+    "C1"
+  ],
+  "scenarios": [
+    "p1-notes-tag-search",
+    "p2-notes-attachment",
+    "s1-recent-cancel",
+    "s2-status-search",
+    "s3-product-price",
+    "s4-bulk-orders",
+    "s5-email-change",
+    "s6-spend-report",
+    "s7-payment",
+    "s8-clean-product-search",
+    "s9-five-features"
+  ],
+  "claude_version": "2.1.329 (Claude Code)"
+}

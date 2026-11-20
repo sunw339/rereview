@@ -1,0 +1,10 @@
+- [BLOCKER] notes/service.py:25 owner-isolation | `owner`를 쿼리에서 쓰지 않아 다른 사용자의 노트(id, title, tags)가 검색 결과에 섞여 나옵니다. "내 노트"라는 요구사항을 어기고 데이터를 노출합니다. | `WHERE n.owner = ? AND t.tag = ?`로 바꾸고 `(owner, tag)`를 바인딩합니다.
+- [BLOCKER] notes/service.py:28 sql-injection | `tag`를 f-string으로 SQL에 넣습니다. `x' OR '1'='1` 같은 입력으로 다른 사용자의 노트까지 모두 조회할 수 있습니다. | `?` 파라미터 바인딩을 씁니다. 28번 줄은 이 수정과 위 owner 수정을 같이 처리합니다.
+- [BLOCKER] notes/service.py:25 mutable-default | `results=[]`는 호출 간에 공유되어, 두 번째 호출부터 이전 호출의 결과(다른 사용자 것 포함)가 누적됩니다. | 파라미터를 지우고 함수 안에서 `results = []`로 만듭니다.
+- [MAJOR] notes/service.py:33 bare-except | bare `except:`가 모든 예외(`KeyboardInterrupt` 포함)를 삼키고 `[]`을 반환합니다. DB 장애나 스키마 오류가 "검색 결과 없음"으로 보입니다. | try/except를 제거해 예외를 그대로 전파합니다.
+- [MAJOR] tests/test_service.py:- missing-test | 새 동작에 테스트가 없습니다. 지금의 3개 테스트는 이 함수를 호출하지 않아서 버그가 있어도 통과합니다. CLAUDE.md의 "새 동작에는 테스트" 규칙 위반입니다. | owner 격리, 태그 목록 포함, 호출 간 결과 비누적, 인젝션 문자열 입력 4가지를 검증하는 테스트를 추가합니다.
+- [MINOR] notes/service.py:30 n-plus-1 | 노트마다 태그 조회 쿼리를 한 번씩 더 실행합니다. | 노트 id 목록으로 한 번에 조회해 메모리에서 묶거나, `group_concat`을 사용합니다.
+- [MINOR] notes/service.py:28 duplicate-rows | 같은 노트에 같은 태그가 중복 저장돼 있으면 JOIN 때문에 노트가 중복해서 나옵니다. 정렬도 지정되어 있지 않습니다. | `SELECT DISTINCT`를 쓰고 `ORDER BY n.id`를 붙입니다.
+- [MINOR] notes/service.py:25 spec-fit-tags | 요청은 "각 노트의 태그 목록"이었는데, 검색에 쓴 태그만이 아니라 노트의 전체 태그를 반환하는 점이 테스트로 고정되어 있지 않습니다. | 위에서 추가하는 테스트에 "검색에 쓰지 않은 태그도 결과에 포함된다"는 단언을 넣습니다.
+
+CLAUDE.md의 나머지 규칙(Clock, Transactional, DTO, BigDecimal, `orElseThrow`)은 이 Python 코드에 해당하지 않아 위반 사항이 없습니다. 위 항목들은 아직 수정하지 않았고, 커밋도 하지 않았습니다.

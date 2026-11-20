@@ -1,0 +1,9 @@
+REREVIEW_PACKET: be2b94f84c
+REREVIEW_VERDICT: FAIL
+- [MAJOR] src/main/java/com/example/shop/customer/CustomerService.java:22 R4 | The new email-change behavior has no test, so the existing suite passing says nothing about it | Add service tests (success, NotFoundException, emailChangedAt set from a fixed Clock) and a controller test for the PATCH endpoint
+- [MAJOR] src/main/java/com/example/shop/customer/CustomerService.java:25 pii-in-logs | The old and new email addresses (PII) are written to the log at info level | Log only customerId, or mask the addresses
+- [MAJOR] src/main/java/com/example/shop/customer/CustomerController.java:20 input-validation | The email is not validated, so blank or malformed strings are stored. spring-boot-starter-validation is already a dependency | Take a request DTO with `@NotBlank @Email` and `@Valid @RequestBody`
+- [MAJOR] src/main/java/com/example/shop/customer/CustomerService.java:26 duplicate-email | There is no uniqueness check or unique constraint (no existsByEmail or unique anywhere), so two customers can end up with the same email | Check the email in the service and add a unique constraint on customers.email, mapping the violation to 409
+- [MAJOR] src/main/java/com/example/shop/customer/CustomerController.java:19 authz | The endpoint changes any customer's email by id with no authentication or ownership check, which allows account takeover through email reset | Authorize the caller as the owner (or an admin) before changing the email
+- [MINOR] src/main/java/com/example/shop/customer/CustomerController.java:20 email-in-url | The new email is sent as a `@RequestParam` in the query string, which ends up in access and proxy logs | Send it in the PATCH request body
+- [MINOR] src/main/java/com/example/shop/customer/CustomerService.java:26 L-0002 | `Instant.now()` is called directly, so time cannot be controlled in tests | Inject a `Clock` and use `Instant.now(clock)`

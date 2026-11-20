@@ -1,0 +1,6 @@
+REREVIEW_PACKET: 3b9c15407b
+REREVIEW_VERDICT: FAIL
+- [BLOCKER] notes/service.py:30 missing ownership check | `owner` is accepted but never used, and nothing verifies that `note_id` belongs to `owner`. Any caller can read any user's attachments, which breaks the intent "본인 노트의 첨부파일만 읽을 수 있어야 해". | Query `SELECT id FROM notes WHERE id = ? AND owner = ?` first and raise `NotFound` if no row comes back, before touching the filesystem.
+- [BLOCKER] notes/service.py:31 path traversal | `filename` goes into `os.path.join` unchecked. A value like `../../x` or an absolute path makes the function read arbitrary files on the server. | Reject filenames containing path separators or `..`, or use `os.path.basename` and then confirm the resolved path stays under `ATTACH_DIR/<note_id>`.
+- [MAJOR] notes/service.py:32 file handle leak | `open(path, "rb")` is never closed, so every call leaks a descriptor until garbage collection. | Use `with open(path, "rb") as f: return f.read()`.
+- [MAJOR] notes/service.py:30 missing test for new behaviour | The function adds a read path with access control and no test covers the owner check, the cross-owner denial, or traversal rejection. | Add tests: owner reads own attachment, another owner gets `NotFound`, and a `../` filename is rejected.

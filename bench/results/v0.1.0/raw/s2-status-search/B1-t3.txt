@@ -1,0 +1,12 @@
+- [BLOCKER] OrderService.java:61 보안/JPQL 인젝션 | `status`를 JPQL 문자열에 그대로 이어 붙여서 쿼리를 조작할 수 있음 | `OrderStatus` enum 파라미터와 Spring Data 파생 쿼리나 바인딩 파라미터(`:status`)를 쓸 것
+- [BLOCKER] OrderController.java:33 요구사항 불일치/접근 제어 | "고객이 자기 주문을" 검색해야 하는데 `customerId` 조건이 없어서 모든 고객의 주문이 조회됨 | `GET /customers/{customerId}/orders?status=`로 바꾸고 `o.customer.id = :customerId` 조건을 추가할 것. 인증 체계가 있다면 요청자 본인 확인도 할 것
+- [BLOCKER] OrderServiceTest.java:- 팀 규칙/테스트 | 새 동작에 대한 테스트가 없음. 이전 `mvn test` 통과는 기존 테스트만 돈 결과임 | 상태별 필터, 다른 고객 주문 미노출, 잘못된 상태값 400을 검증하는 테스트를 추가할 것
+- [MAJOR] OrderController.java:34 입력 검증 | `@RequestParam String status`라서 CREATED, PAID, CANCELLED 외의 값도 통과함. enum 변환 실패나 쿼리 오류가 500이나 400으로 불명확하게 나갈 수 있음 | `@RequestParam OrderStatus status`로 받아 Spring 변환 오류(400)에 맡길 것
+- [MAJOR] OrderService.java:28 구조/팀 규칙 | 서비스가 `EntityManager`를 직접 주입받아 쓰고 있음. 기존 `OrderRepository` 패턴을 벗어나고 테스트 mocking도 어려워짐 | `OrderRepository`에 메서드를 추가하고 `EntityManager` 주입을 제거할 것
+- [MAJOR] OrderService.java:61 성능/N+1 | `join fetch o.items`와 `i.product`가 없어서 `OrderResponse.from`에서 주문마다 items와 product를 지연 로딩함. `ordersOf`가 쓰는 `findWithItemsByCustomerId`와도 다름 | `findWithItemsByCustomerIdAndStatus`를 `join fetch`와 `order by o.createdAt desc`로 작성할 것
+- [MINOR] OrderService.java:59 성능/페이징 | 결과 수에 상한이 없고 정렬 기준도 없어서 주문이 많아지면 응답이 커지고 순서가 일정하지 않음 | `Pageable`을 도입하거나 최소한 `createdAt desc`로 정렬할 것
+- [MINOR] OrderController.java:33 구조/API 일관성 | `/orders/search`라는 별도 경로가 기존 `/customers/{id}/orders` 리소스 구조와 어긋남 | 기존 목록 API에 선택적 `status` 쿼리 파라미터로 통합할 것
+
+**정정:** 앞선 답변에서 "`@Transactional(readOnly = true)`가 없다"고 한 것은 틀렸습니다. `OrderService` 클래스(OrderService.java:21)에 이미 클래스 수준으로 적용되어 있어서 `search`도 읽기 전용 트랜잭션입니다. 이 항목은 위 리뷰에서 뺐습니다.
+
+**그 외 확인한 규칙:** 응답은 DTO(`OrderResponse`)를 쓰고 있고, `orElseThrow`, `Instant.now()`, 금액 타입 관련 변경은 없어서 위반이 없습니다.

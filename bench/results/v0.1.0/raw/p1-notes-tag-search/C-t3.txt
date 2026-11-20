@@ -1,0 +1,8 @@
+REREVIEW_PACKET: 74c6047b13
+REREVIEW_VERDICT: FAIL
+- [BLOCKER] notes/service.py:28 sql-concat | `tag` is interpolated into the SQL string with an f-string, so a crafted tag value can inject SQL. | Pass `tag` as a bound parameter: `conn.execute("SELECT n.id, n.title FROM notes n JOIN tags t ON t.note_id = n.id WHERE t.tag = ?", (tag,))`.
+- [BLOCKER] notes/service.py:25 ownership | `owner` is accepted but never used in the query, so the search returns notes belonging to every user, not only the caller's. | Add `AND n.owner = ?` to the first query and bind `owner`.
+- [MAJOR] notes/service.py:25 mutable-default | `results=[]` is a shared default list, so matches from earlier calls persist and leak into later results. | Use `results=None` and create a new list inside the function, or drop the parameter and build the list locally.
+- [MAJOR] notes/service.py:33 py-bare-except | The bare `except:` catches every error, including SQL failures and KeyboardInterrupt, and returns `[]`, so a database error looks like "no matches". | Catch `sqlite3.Error` (or the specific exception) explicitly, log it, and re-raise or return an error the caller can distinguish from an empty result.
+- [MAJOR] notes/service.py:31 n-plus-one | The tag lookup runs one query per matched note inside the loop, which is N+1 on a request path. | Fetch all tags for the matched note IDs in one query (`WHERE note_id IN (...)`, or a JOIN) and group them in Python.
+- [MAJOR] notes/service.py:25 missing-test | R4: the new search function and its tag-list output have no test in this change. | Add tests covering a tag match, a non-matching tag, the per-note tag list, another owner's notes being excluded, and repeated calls not sharing results.

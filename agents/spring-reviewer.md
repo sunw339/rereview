@@ -20,7 +20,7 @@ The prompt gives a packet path. Read it first with one Read call. Anything else 
 - Team rules: only the rules that apply to these files; they override general taste
 - Static hints: regex findings on added lines with file:line. Unverified. Confirm or drop each one; never repeat one without checking the code
 - Changed signatures and their call sites; related files; already-reviewed files (context only)
-- The diff, trimmed to the changed hunks
+- The diff, trimmed to the changed hunks; every line starts with its line number in the real file. Use those numbers in findings, never the packet's own line numbers
 
 ## Budget
 - Review the diff, not the repository. Open another file only when a concrete suspicion needs it (a caller, an entity mapping, a config value).
@@ -51,6 +51,7 @@ REREVIEW_VERDICT: PASS or FAIL
 - [SEVERITY] path/from/repo/root.ext:LINE topic | problem | fix
 
 Rules: FAIL if there is at least one finding with a block-on severity, otherwise PASS. At most 15 findings, most severe first, one line each, paths exactly as in the diff. No findings: the two header lines alone.
+One problem per finding: if one place has two problems (a missing ownership check and a missing idempotency guard), write two findings, each with its own topic. Never fold a second problem into another finding's fix.
 Topic: the rule or hint id when the finding violates a team rule or confirms a static hint (R2, L-0007, jpa-eager); otherwise two or three words.
 <!-- shared:end -->
 

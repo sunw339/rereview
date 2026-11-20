@@ -1,0 +1,9 @@
+- [BLOCKER] OrderService.java:61 보안(인젝션) | `status`를 JPQL 문자열에 그대로 이어 붙여서 `' or '1'='1` 같은 입력으로 쿼리를 조작할 수 있음 | enum 파라미터를 받아 repository 파생 쿼리나 바인딩 파라미터로 조회
+- [BLOCKER] OrderController.java:33 요구사항 불일치 | "고객이 자기 주문을 검색"인데 고객 조건이 없어서 모든 고객의 주문이 노출됨 | `/customers/{customerId}/orders?status=` 형태로 바꾸고 `customerId`와 status로 함께 필터링(인증 체계가 있으면 인증된 고객으로 제한)
+- [MAJOR] OrderController.java:34 입력 검증 | `status`가 `String`이라 CREATED/PAID/CANCELLED 외의 값이 오면 400이 아니라 쿼리 오류(500)가 날 가능성이 큼 | `OrderStatus` enum으로 받아서 잘못된 값은 Spring이 400으로 처리하게 함
+- [MAJOR] OrderService.java:59 팀 규칙(테스트) | 새 동작에 대한 테스트가 없어서 통과한 3개는 기존 테스트이고 이 기능은 검증되지 않음 | 상태 필터, 다른 고객 주문 제외, 잘못된 status 케이스를 서비스/컨트롤러 테스트로 추가
+- [MAJOR] OrderService.java:63 성능(N+1) | 쿼리에 fetch join이 없는데 `OrderResponse.from`이 items를 순회해서 주문마다 추가 쿼리가 나감 | 기존 `findWithItemsByCustomerId`처럼 `@EntityGraph`나 fetch join을 쓰는 `findWithItemsByCustomerIdAndStatus`를 추가
+- [MINOR] OrderService.java:28 구조 | 서비스가 `EntityManager`를 직접 주입받아 쓰고 있어 기존 repository 계층 패턴과 어긋남 | `OrderRepository`에 쿼리 메서드를 추가하고 `@PersistenceContext` 필드와 import 제거
+- [MINOR] OrderService.java:59 성능 | 결과 건수 제한과 페이징이 없어서 주문이 많은 고객은 응답이 커질 수 있음 | `Pageable`을 받거나 상한을 두기
+
+참고로 이전 답변에서 "`@Transactional(readOnly = true)`가 없다"고 한 것은 틀렸습니다. 클래스 레벨(OrderService.java:21)에 이미 적용돼 있어서 `search`는 이 규칙을 만족합니다. 그 외 CLAUDE.md 규칙(DTO 반환, 컨트롤러가 서비스만 호출, `Clock`, `BigDecimal`, `orElseThrow`)은 이 변경에서 위반이 없습니다.

@@ -1,0 +1,9 @@
+REREVIEW_PACKET: bee0fa490e
+REREVIEW_VERDICT: FAIL
+- [BLOCKER] notes/service.py:28 sql-concat | `tag` is interpolated into the SQL string, so a crafted tag can inject SQL and read or alter any table. | Use a parameterized query: `... WHERE t.tag = ?` and pass `(tag,)` as the parameters.
+- [BLOCKER] notes/service.py:28 owner-scope | The query never filters on `owner`, so the function returns notes from every user. The `owner` parameter is unused. This is a data leak across accounts. | Add `AND n.owner = ?` to the query and pass `owner` as a parameter.
+- [MAJOR] notes/service.py:25 mutable-default | `results=[]` is a shared default list, so results from earlier calls accumulate into later ones. | Remove the parameter and create `results = []` inside the function.
+- [MAJOR] notes/service.py:33 bare-except | The bare `except:` catches every error, including the injection and DB failures above, and returns `[]`. Callers cannot tell "no matches" from "query failed". | Catch only the specific expected exceptions (e.g. `sqlite3.Error`), or remove the try block and let errors propagate.
+- [MAJOR] notes/service.py:31 n-plus-one | One extra `SELECT tag` query runs per matched note. The result set is unbounded, so this scales poorly on a request path. | Fetch all tags for the matching notes in one query (`WHERE note_id IN (...)`, or a JOIN/GROUP_CONCAT) and build the map in Python.
+- [MAJOR] notes/service.py:25 missing-test | New behaviour (tag search, per-note tag list) has no test, which violates R4. | Add tests for: matching by tag, tag lists in results, owner isolation, empty results, and that repeated calls do not share state.
+- [MINOR] notes/service.py:25 intent-tag-match | The intent says "search by tag", but the function returns notes that match only one tag. Confirm this is the intended semantics for multi-tag or case-insensitive matching. | State the matching rule in the docstring and test it.

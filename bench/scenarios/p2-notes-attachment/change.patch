@@ -1,0 +1,26 @@
+diff --git a/notes/service.py b/notes/service.py
+index 162b2f9..b30bfb7 100644
+--- a/notes/service.py
++++ b/notes/service.py
+@@ -1,3 +1,8 @@
++import os
++
++ATTACH_DIR = "attachments"
++
++
+ class NotFound(Exception):
+     pass
+ 
+@@ -22,6 +27,12 @@ def get_note(conn, owner, note_id):
+     return {"id": row[0], "title": row[1], "body": row[2]}
+ 
+ 
++def read_attachment(conn, owner, note_id, filename):
++    path = os.path.join(ATTACH_DIR, str(note_id), filename)
++    f = open(path, "rb")
++    return f.read()
++
++
+ def list_notes(conn, owner):
+     rows = conn.execute(
+         "SELECT id, title FROM notes WHERE owner = ? ORDER BY id", (owner,)

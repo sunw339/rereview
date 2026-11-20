@@ -1,0 +1,7 @@
+REREVIEW_PACKET: 6fd684cd29
+REREVIEW_VERDICT: FAIL
+- [BLOCKER] notes/service.py:30 missing ownership check | `owner` and `conn` are accepted but never used, so any caller can read any note's attachment by id. This breaks the intent "only attachments of one's own notes". | Before touching the filesystem, run `SELECT 1 FROM notes WHERE id = ? AND owner = ?` and raise `NotFound` when no row comes back.
+- [BLOCKER] notes/service.py:31 path traversal via filename | `filename` is joined to the path unsanitized. `../` segments or an absolute path escape `ATTACH_DIR` and read arbitrary files. | Reject names containing path separators or `..` (or use `os.path.basename` and check it equals the input), then resolve the real path and confirm it stays inside `ATTACH_DIR/<note_id>`.
+- [MAJOR] notes/service.py:32 file handle leak | `open()` is never closed, so every call leaks a descriptor until garbage collection. | Use `with open(path, "rb") as f: return f.read()`.
+- [MAJOR] notes/service.py:30 missing test for new behaviour | No test covers reading another owner's attachment, a missing note, or a traversal filename. | Add tests for the cross-owner denial, the unknown-note `NotFound`, and rejection of `../` filenames.
+- [MINOR] notes/service.py:33 unmapped filesystem error | A missing attachment file raises a raw `FileNotFoundError` rather than a domain error, so callers must know about the filesystem. | Catch `FileNotFoundError` and raise a domain `NotFound`.

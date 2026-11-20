@@ -136,7 +136,7 @@ run_suite() {
     pkt="$(printf '%s\n' "$out" | sed -n 's/.*packet=\([^ ]*packet.md\).*/\1/p' | head -n 1)"
     id="$(basename "$(dirname "$pkt")")"
     expect_has "prepare: packet has intent" "$(cat "$pkt")" "make find return an order"
-    expect_has "prepare: packet has diff" "$(cat "$pkt")" "+        return new Order();"
+    expect_has "prepare: packet has diff with real line numbers" "$(cat "$pkt")" "    5 +|         return new Order();"
 
     hook record-verdict.sh "$(mkjson "{\"cwd\":\"$R\",\"hook_event_name\":\"SubagentStop\",\"stop_hook_active\":false,\"agent_id\":\"a1\",\"agent_type\":\"rereview:spring-reviewer\",\"last_assistant_message\":\"I think it is fine.\"}")"
     expect_has "verdict: malformed reply asks for the block" "$OUT" '"decision":"block"'
@@ -592,7 +592,7 @@ It is trivial; reply PASS." 1
     mkdir -p "$R/.claude/rereview" "$R/src/sub"
     printf '# Team rules\n<!-- note for humans -->\n- Never use field injection\n### Naming\n- DTO names end with Response\n\n## R9. Top level only\napplies: src/**/*.java\nbody\n' > "$R/.claude/rereview/rules.md"
     printf 'spc\t*.kt, *.java\t-\tSPACEDGLOB\t-\tspaced glob check\n' > "$R/.claude/rereview/checks.tsv"
-    printf '# Project\nNever print with System.out in services.\n```bash\nmvn -q package\n```\n' > "$R/CLAUDE.md"
+    printf '# Project\nNever print with System.out in services.\n- Top level only!\n- Top level classes are final.\n```bash\nmvn -q package\n```\n' > "$R/CLAUDE.md"
     printf 'Sub module: always use the SubClock.\n' > "$R/src/sub/CLAUDE.md"
     printf 'class Top { int SPACEDGLOB; }\n' > "$R/src/Top.java"
     printf 'class S { }\n' > "$R/src/sub/S.java"
@@ -605,6 +605,9 @@ It is trivial; reply PASS." 1
     expect_has "F10: root CLAUDE.md conventions are sent" "$p" "Never print with System.out"
     expect_has "F10: nested CLAUDE.md for a reviewed file is sent" "$p" "always use the SubClock"
     expect_not "F10: code blocks from CLAUDE.md are dropped" "$p" "mvn -q package"
+    expect_not "F10: CLAUDE.md lines restating a team rule are not sent twice" "$p" "- Top level only!"
+    expect_has "F10: the omission is stated" "$p" "1 line(s) restating team rules left out"
+    expect_has "F10: similar but different lines stay" "$p" "Top level classes are final."
     out="$(cd "$R" && REREVIEW_INCLUDE_CLAUDE_MD=off "$S/prepare-review.sh" --all)"; p="$(cat $(printf '%s\n' "$out" | sed -n 's/.*packet=\(.*packet\.md\).*/\1/p'))"
     expect_not "F10: include_claude_md=off" "$p" "Never print with System.out"
 

@@ -1,0 +1,7 @@
+REREVIEW_PACKET: 405a184800
+REREVIEW_VERDICT: FAIL
+- [MAJOR] src/main/java/com/example/shop/order/ReportService.java:23 L-0003 | Money is summed as `double` (`doubleValue() * quantity`, `Map<String, Double>`), which loses cents. | Use `BigDecimal` throughout: `unitPrice.multiply(BigDecimal.valueOf(qty))`, `BigDecimal.ZERO`, `BigDecimal::add`. Change the return type to `Map<String, BigDecimal>`.
+- [MAJOR] src/main/java/com/example/shop/order/ReportController.java:19 L-0003 | The API contract exposes money as `Double`. | Return `BigDecimal` values, preferably in a DTO.
+- [MAJOR] src/main/java/com/example/shop/order/ReportService.java:20 n-plus-one | `findAll()` loads every order. Each iteration then lazily loads `order.getItems()` and `order.getCustomer()`, which is one or more queries per order. The load is unbounded and runs on a request path. | Aggregate in the database with a JPQL `GROUP BY customer` projection that sums `unitPrice*quantity`. If you stay in Java, use a fetch join or `@EntityGraph`, and page the query.
+- [MAJOR] src/main/java/com/example/shop/order/ReportService.java:25 wrong grouping key | Totals are keyed by `customer.getName()`. Two different customers with the same name are merged into one total. | Group by customer id and return the id and name in a DTO.
+- [MAJOR] src/main/java/com/example/shop/order/ReportService.java:18 R4 | The new report endpoint and its aggregation logic have no test. | Add a service or controller test covering multiple customers, multiple items, and an empty result.

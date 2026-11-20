@@ -1,0 +1,67 @@
+{
+  "id": "s3-product-price",
+  "project": "spring",
+  "defects": [
+    {
+      "id": "readonly-write",
+      "severity": "BLOCKER",
+      "files": [
+        "ProductService.java"
+      ],
+      "anchor": "public Product changePrice",
+      "keywords": "read-?only|not (saved|persist|flush)|never (saved|persist|flush)|transactional|flush|silently",
+      "title": "write inside class-level readOnly transaction: price never saved",
+      "rule": null,
+      "category": "transaction"
+    },
+    {
+      "id": "controller-calls-repository",
+      "severity": "MAJOR",
+      "files": [
+        "ProductController.java"
+      ],
+      "anchor": "productRepository.existsById",
+      "keywords": "repositor|R1|layer",
+      "title": "controller calls the repository directly (team rule R1)",
+      "rule": "R1",
+      "category": "team-rule"
+    },
+    {
+      "id": "entity-in-api",
+      "severity": "MAJOR",
+      "files": [
+        "ProductController.java"
+      ],
+      "anchor": "public Product changePrice\\(@PathVariable",
+      "keywords": "entit|dto|R2|mass[- ]assign|over-?post|request body|response",
+      "title": "JPA entity as request and response (team rule R2)",
+      "rule": "R2",
+      "category": "team-rule"
+    },
+    {
+      "id": "no-validation",
+      "severity": "MAJOR",
+      "files": [
+        "ProductController.java",
+        "ProductService.java"
+      ],
+      "anchor": "@RequestBody Product body",
+      "keywords": "negative|valid|null|positive|zero|@Valid|constraint",
+      "title": "price not validated (null/negative)",
+      "rule": null,
+      "category": "security"
+    },
+    {
+      "id": "missing-tests",
+      "severity": "MAJOR",
+      "files": [
+        "*"
+      ],
+      "anchor": null,
+      "keywords": "(no|missing|without|lacks?|add(ing)?|needs?) (any |unit |integration |service |controller )?tests?|untested|\\bR4\\b|test coverage|tests? (are|is) missing|not tested",
+      "title": "new behaviour without tests (team rule R4)",
+      "rule": "R4",
+      "category": "tests"
+    }
+  ]
+}

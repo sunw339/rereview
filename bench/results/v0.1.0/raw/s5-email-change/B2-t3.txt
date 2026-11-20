@@ -1,0 +1,7 @@
+REREVIEW_PACKET: be2b94f84c
+REREVIEW_VERDICT: FAIL
+- [MAJOR] src/main/java/com/example/shop/customer/CustomerController.java:19 missing authorization | Any caller can change any customer's email by id, with no check that the caller owns the account (IDOR). That allows account takeover through a password reset. | Require authentication and check that the caller is this customer or an admin, in the service or with `@PreAuthorize`.
+- [MAJOR] src/main/java/com/example/shop/customer/CustomerController.java:20 input validation | `@RequestParam String email` is not validated, so null, blank or malformed addresses are saved. The email also goes in the query string, which ends up in access logs. | Take a `@RequestBody` request DTO with `@NotBlank @Email` and `@Valid`.
+- [MAJOR] src/main/java/com/example/shop/customer/CustomerService.java:25 PII in logs | The log line writes both the old and new email addresses in plain text. | Log only `customerId`, or mask the addresses.
+- [MAJOR] src/main/java/com/example/shop/customer/CustomerService.java:22 R4 | The new behavior has no test: not for the service, the controller, the not-found path or the `emailChangedAt` update. | Add a service test for success and not-found, and a controller test for the PATCH endpoint.
+- [MINOR] src/main/java/com/example/shop/customer/CustomerService.java:26 L-0002 | `Instant.now()` is called directly, so time cannot be controlled in tests. | Inject a `Clock` and use `Instant.now(clock)`.

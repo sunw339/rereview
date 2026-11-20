@@ -1,0 +1,6 @@
+- [MINOR] src/main/java/com/example/shop/product/ProductController.java:27 pagination | `page`에 상한이 없어 `page=2000000000` 같은 요청이 큰 OFFSET 쿼리를 만들고, 요청마다 count 쿼리도 실행합니다. | `@Max`로 page 상한을 두거나 깊은 페이지가 필요 없다면 그대로 두고 의도를 주석으로 남깁니다.
+- [MINOR] src/main/java/com/example/shop/product/ProductRepository.java:8 performance | `%query%`에 `lower()`가 붙어 인덱스를 못 타고 전체 스캔을 하므로, 상품이 많아지면 느려집니다. | 규모가 커지면 접두 검색, DB 전문 검색, 또는 `lower(name)` 함수 인덱스로 바꿉니다. 지금 규모에서는 허용 가능합니다.
+- [MINOR] src/main/java/com/example/shop/common/ApiExceptionHandler.java:18 error handling | `ConstraintViolationException`을 앱 전체에서 400으로 처리하므로, 영속화 단계의 엔티티 검증 실패 같은 서버 쪽 오류도 400으로 숨겨집니다. | 컨트롤러 파라미터 검증 실패만 400으로 매핑하도록 범위를 좁히거나 `HandlerMethodValidationException`을 씁니다.
+- [MINOR] src/test/java/com/example/shop/product/ProductSearchTest.java:98 test coverage | 같은 이름일 때 id로 정렬하는 부분, `query.trim()`, 결과가 없는 경우를 검증하는 테스트가 없습니다. 해당 코드를 지워도 테스트가 통과합니다. | 이름이 같은 상품, 앞뒤 공백이 있는 query, 일치하는 상품이 없는 query 케이스를 추가합니다.
+
+BLOCKER와 MAJOR는 없습니다. CLAUDE.md 규칙은 모두 지켰습니다. 컨트롤러는 서비스에만 의존하고, 응답은 DTO이며, 서비스는 `readOnly` 트랜잭션입니다. 새 동작에는 테스트가 있습니다. 이번 변경에는 `orElseThrow`, `Instant.now()`, `double`·`float`이 없습니다. 구현은 처음 요청한 이름 검색과 페이지네이션에 맞습니다.

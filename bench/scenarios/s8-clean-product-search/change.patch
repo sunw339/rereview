@@ -1,0 +1,211 @@
+diff --git a/src/main/java/com/example/shop/common/ApiExceptionHandler.java b/src/main/java/com/example/shop/common/ApiExceptionHandler.java
+index 358d61d..490d69f 100644
+--- a/src/main/java/com/example/shop/common/ApiExceptionHandler.java
++++ b/src/main/java/com/example/shop/common/ApiExceptionHandler.java
+@@ -1,5 +1,6 @@
+ package com.example.shop.common;
+ 
++import jakarta.validation.ConstraintViolationException;
+ import org.springframework.http.HttpStatus;
+ import org.springframework.http.ProblemDetail;
+ import org.springframework.web.bind.MethodArgumentNotValidException;
+@@ -14,6 +15,11 @@ public class ApiExceptionHandler {
+         return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.getMessage());
+     }
+ 
++    @ExceptionHandler(ConstraintViolationException.class)
++    public ProblemDetail invalidParameter(ConstraintViolationException e) {
++        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Invalid request parameter");
++    }
++
+     @ExceptionHandler(MethodArgumentNotValidException.class)
+     public ProblemDetail invalid(MethodArgumentNotValidException e) {
+         return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Invalid request");
+diff --git a/src/main/java/com/example/shop/product/ProductController.java b/src/main/java/com/example/shop/product/ProductController.java
+new file mode 100644
+index 0000000..9415001
+--- /dev/null
++++ b/src/main/java/com/example/shop/product/ProductController.java
+@@ -0,0 +1,32 @@
++package com.example.shop.product;
++
++import jakarta.validation.constraints.Max;
++import jakarta.validation.constraints.Min;
++import jakarta.validation.constraints.NotBlank;
++import jakarta.validation.constraints.Size;
++import org.springframework.validation.annotation.Validated;
++import org.springframework.web.bind.annotation.GetMapping;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RequestParam;
++import org.springframework.web.bind.annotation.RestController;
++
++@Validated
++@RestController
++@RequestMapping("/api/products")
++public class ProductController {
++
++    static final int MAX_PAGE_SIZE = 50;
++
++    private final ProductService productService;
++
++    public ProductController(ProductService productService) {
++        this.productService = productService;
++    }
++
++    @GetMapping
++    public ProductPage search(@RequestParam @NotBlank @Size(max = 100) String query,
++                              @RequestParam(defaultValue = "0") @Min(0) int page,
++                              @RequestParam(defaultValue = "20") @Min(1) @Max(MAX_PAGE_SIZE) int size) {
++        return productService.search(query, page, size);
++    }
++}
+diff --git a/src/main/java/com/example/shop/product/ProductPage.java b/src/main/java/com/example/shop/product/ProductPage.java
+new file mode 100644
+index 0000000..4074c7e
+--- /dev/null
++++ b/src/main/java/com/example/shop/product/ProductPage.java
+@@ -0,0 +1,11 @@
++package com.example.shop.product;
++
++import java.util.List;
++import org.springframework.data.domain.Page;
++
++public record ProductPage(List<ProductResponse> items, int page, int size, long totalElements, int totalPages) {
++
++    static ProductPage from(Page<ProductResponse> page) {
++        return new ProductPage(page.getContent(), page.getNumber(), page.getSize(), page.getTotalElements(), page.getTotalPages());
++    }
++}
+diff --git a/src/main/java/com/example/shop/product/ProductRepository.java b/src/main/java/com/example/shop/product/ProductRepository.java
+index 57e8c30..c625ac3 100644
+--- a/src/main/java/com/example/shop/product/ProductRepository.java
++++ b/src/main/java/com/example/shop/product/ProductRepository.java
+@@ -1,6 +1,10 @@
+ package com.example.shop.product;
+ 
++import org.springframework.data.domain.Page;
++import org.springframework.data.domain.Pageable;
+ import org.springframework.data.jpa.repository.JpaRepository;
+ 
+ public interface ProductRepository extends JpaRepository<Product, Long> {
++
++    Page<Product> findByNameContainingIgnoreCase(String name, Pageable pageable);
+ }
+diff --git a/src/main/java/com/example/shop/product/ProductResponse.java b/src/main/java/com/example/shop/product/ProductResponse.java
+new file mode 100644
+index 0000000..5bed1e3
+--- /dev/null
++++ b/src/main/java/com/example/shop/product/ProductResponse.java
+@@ -0,0 +1,10 @@
++package com.example.shop.product;
++
++import java.math.BigDecimal;
++
++public record ProductResponse(Long id, String name, BigDecimal price) {
++
++    static ProductResponse from(Product product) {
++        return new ProductResponse(product.getId(), product.getName(), product.getPrice());
++    }
++}
+diff --git a/src/main/java/com/example/shop/product/ProductService.java b/src/main/java/com/example/shop/product/ProductService.java
+new file mode 100644
+index 0000000..5865ea2
+--- /dev/null
++++ b/src/main/java/com/example/shop/product/ProductService.java
+@@ -0,0 +1,24 @@
++package com.example.shop.product;
++
++import org.springframework.data.domain.PageRequest;
++import org.springframework.data.domain.Sort;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
++
++@Service
++@Transactional(readOnly = true)
++public class ProductService {
++
++    private final ProductRepository productRepository;
++
++    public ProductService(ProductRepository productRepository) {
++        this.productRepository = productRepository;
++    }
++
++    /** Products whose name contains {@code query}, ignoring case, sorted by name then id so pages are stable. */
++    public ProductPage search(String query, int page, int size) {
++        PageRequest pageable = PageRequest.of(page, size, Sort.by("name").ascending().and(Sort.by("id").ascending()));
++        return ProductPage.from(productRepository.findByNameContainingIgnoreCase(query.trim(), pageable)
++                .map(ProductResponse::from));
++    }
++}
+diff --git a/src/test/java/com/example/shop/product/ProductSearchTest.java b/src/test/java/com/example/shop/product/ProductSearchTest.java
+new file mode 100644
+index 0000000..4ce3c39
+--- /dev/null
++++ b/src/test/java/com/example/shop/product/ProductSearchTest.java
+@@ -0,0 +1,66 @@
++package com.example.shop.product;
++
++import static org.assertj.core.api.Assertions.assertThat;
++import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
++import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
++import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
++
++import java.math.BigDecimal;
++import org.junit.jupiter.api.BeforeEach;
++import org.junit.jupiter.api.Test;
++import org.springframework.beans.factory.annotation.Autowired;
++import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
++import org.springframework.boot.test.context.SpringBootTest;
++import org.springframework.test.web.servlet.MockMvc;
++import org.springframework.transaction.annotation.Transactional;
++
++@SpringBootTest
++@AutoConfigureMockMvc
++@Transactional
++class ProductSearchTest {
++
++    @Autowired
++    MockMvc mvc;
++    @Autowired
++    ProductService productService;
++    @Autowired
++    ProductRepository productRepository;
++
++    @BeforeEach
++    void setUp() {
++        productRepository.deleteAll();
++        productRepository.save(new Product("Blue Pen", new BigDecimal("1.50")));
++        productRepository.save(new Product("Red pen", new BigDecimal("1.20")));
++        productRepository.save(new Product("Notebook", new BigDecimal("3.00")));
++    }
++
++    @Test
++    void searchIsCaseInsensitiveAndSortedByName() {
++        ProductPage page = productService.search("PEN", 0, 20);
++        assertThat(page.items()).extracting(ProductResponse::name).containsExactly("Blue Pen", "Red pen");
++        assertThat(page.totalElements()).isEqualTo(2);
++    }
++
++    @Test
++    void secondPageHoldsTheRest() {
++        ProductPage page = productService.search("e", 1, 2);
++        assertThat(page.items()).extracting(ProductResponse::name).containsExactly("Red pen");
++        assertThat(page.totalPages()).isEqualTo(2);
++    }
++
++    @Test
++    void apiReturnsAPage() throws Exception {
++        mvc.perform(get("/api/products").param("query", "pen").param("size", "1"))
++                .andExpect(status().isOk())
++                .andExpect(jsonPath("$.items[0].name").value("Blue Pen"))
++                .andExpect(jsonPath("$.totalElements").value(2));
++    }
++
++    @Test
++    void invalidParametersAreRejectedWith400() throws Exception {
++        mvc.perform(get("/api/products").param("query", " ")).andExpect(status().isBadRequest());
++        mvc.perform(get("/api/products").param("query", "x".repeat(101))).andExpect(status().isBadRequest());
++        mvc.perform(get("/api/products").param("query", "pen").param("size", "500")).andExpect(status().isBadRequest());
++        mvc.perform(get("/api/products").param("query", "pen").param("page", "-1")).andExpect(status().isBadRequest());
++    }
++}

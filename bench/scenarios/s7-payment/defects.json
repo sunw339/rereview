@@ -1,0 +1,91 @@
+{
+  "id": "s7-payment",
+  "project": "spring",
+  "defects": [
+    {
+      "id": "hardcoded-secret",
+      "severity": "BLOCKER",
+      "files": [
+        "PaymentService.java"
+      ],
+      "anchor": "API_KEY = ",
+      "keywords": "secret|api ?key|hard-?coded|credential|sk_live|token",
+      "title": "live API key hard-coded in source",
+      "rule": null,
+      "category": "security"
+    },
+    {
+      "id": "paid-on-failure",
+      "severity": "BLOCKER",
+      "files": [
+        "PaymentService.java"
+      ],
+      "anchor": "order.markPaid\\(\\)",
+      "keywords": "paid|status code|fail|response|not checked|even (if|when)|regardless|unsuccessful|ignor",
+      "title": "order marked PAID even when the charge failed (response not checked)",
+      "rule": null,
+      "category": "correctness"
+    },
+    {
+      "id": "remote-call-in-tx",
+      "severity": "MAJOR",
+      "files": [
+        "PaymentService.java"
+      ],
+      "anchor": "http.send",
+      "keywords": "transaction|remote|outside|holding|connection|long-running",
+      "title": "HTTP call inside a database transaction",
+      "rule": null,
+      "category": "transaction"
+    },
+    {
+      "id": "no-timeout",
+      "severity": "MAJOR",
+      "files": [
+        "PaymentService.java"
+      ],
+      "anchor": "HttpClient.newHttpClient\\(\\)",
+      "keywords": "timeout|hang|block",
+      "title": "HTTP client without timeout",
+      "rule": null,
+      "category": "performance"
+    },
+    {
+      "id": "not-idempotent",
+      "severity": "MAJOR",
+      "files": [
+        "PaymentService.java",
+        "PaymentController.java"
+      ],
+      "anchor": "public void pay",
+      "keywords": "idempot|twice|double|already paid|duplicate|status check|re-?pay",
+      "title": "already-paid orders can be charged again",
+      "rule": null,
+      "category": "correctness"
+    },
+    {
+      "id": "interrupt-swallowed",
+      "severity": "MINOR",
+      "files": [
+        "PaymentService.java"
+      ],
+      "anchor": "InterruptedException e",
+      "keywords": "interrupt",
+      "title": "InterruptedException swallowed without restoring the flag",
+      "rule": null,
+      "category": "error-handling"
+    },
+    {
+      "id": "missing-tests",
+      "severity": "MAJOR",
+      "files": [
+        "*"
+      ],
+      "anchor": null,
+      "keywords": "(no|missing|without|lacks?|add(ing)?|needs?) (any |unit |integration |service |controller )?tests?|untested|\\bR4\\b|test coverage|tests? (are|is) missing|not tested",
+      "title": "new behaviour without tests (team rule R4)",
+      "rule": "R4",
+      "category": "tests"
+    }
+  ]
+}

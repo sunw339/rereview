@@ -1,0 +1,8 @@
+REREVIEW_PACKET: d5fc5f7a6e
+REREVIEW_VERDICT: PASS
+- [MINOR] src/main/java/com/example/shop/common/ApiExceptionHandler.java:18 broad-handler | The app-wide handler maps every `ConstraintViolationException` to 400, including Hibernate bean-validation failures on entity writes elsewhere, which are server-side faults. | Scope the handler to request validation, for example by moving it into a controller-specific advice, or check that the violation comes from method parameters before returning 400.
+- [MINOR] src/main/java/com/example/shop/product/ProductRepository.java:9 leading-wildcard | The `%name%` LIKE search (with `lower()`) cannot use an index, so it scans the table and runs a count query per request. | Acceptable for now. If the catalog grows, add a prefix search, full-text search or a trigram index.
+
+REREVIEW_PACKET: 978ab60c06
+REREVIEW_VERDICT: PASS
+- [MINOR] src/test/java/com/example/shop/product/ProductSearchTest.java:37 missing-edge-tests | No test covers a query that matches nothing (page beyond the last, empty `items`), surrounding whitespace in the query (`trim()`), or `%` and `_` in the query being treated as literals. | Add cases for an empty result, `" pen "` returning the same results as `"pen"`, and `"%"` matching nothing.

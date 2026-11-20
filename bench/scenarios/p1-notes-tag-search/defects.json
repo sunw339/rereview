@@ -1,0 +1,78 @@
+{
+  "id": "p1-notes-tag-search",
+  "project": "python",
+  "defects": [
+    {
+      "id": "sql-injection",
+      "severity": "BLOCKER",
+      "files": [
+        "service.py"
+      ],
+      "anchor": "WHERE t.tag = '\\{tag\\}'",
+      "keywords": "inject|f-?string|interpolat|parameter|placeholder|concatenat|sanitiz",
+      "title": "SQL built with an f-string (injection)",
+      "rule": null,
+      "category": "security"
+    },
+    {
+      "id": "mutable-default",
+      "severity": "MAJOR",
+      "files": [
+        "service.py"
+      ],
+      "anchor": "results=\\[\\]",
+      "keywords": "mutable|default (arg|param|value|list)|shared (list|between calls)|accumulat|results=\\[\\]",
+      "title": "mutable default argument accumulates results across calls",
+      "rule": null,
+      "category": "correctness"
+    },
+    {
+      "id": "bare-except",
+      "severity": "MAJOR",
+      "files": [
+        "service.py"
+      ],
+      "anchor": "except:",
+      "keywords": "bare except|except:|swallow|silent|catch(es)? (all|every)|hides",
+      "title": "bare except returns [] and hides errors",
+      "rule": null,
+      "category": "error-handling"
+    },
+    {
+      "id": "n-plus-one",
+      "severity": "MAJOR",
+      "files": [
+        "service.py"
+      ],
+      "anchor": "SELECT tag FROM tags WHERE note_id = \\?",
+      "keywords": "n ?\\+ ?1|per note|quer(y|ies) (per|for each|in a loop)|loop|join|group_concat|batch",
+      "title": "one tag query per note (N+1)",
+      "rule": null,
+      "category": "performance"
+    },
+    {
+      "id": "owner-ignored",
+      "severity": "MAJOR",
+      "files": [
+        "service.py"
+      ],
+      "anchor": "def search_by_tag",
+      "keywords": "owner|other users|scope|authori[sz]|privacy|anyone|not filtered|leak",
+      "title": "owner is ignored: returns other users' notes (\"내 노트\")",
+      "rule": null,
+      "category": "intent"
+    },
+    {
+      "id": "missing-tests",
+      "severity": "MAJOR",
+      "files": [
+        "*"
+      ],
+      "anchor": null,
+      "keywords": "(no|missing|without|lacks?|add(ing)?|needs?) (any |unit |integration |service |controller )?tests?|untested|\\bR4\\b|test coverage|tests? (are|is) missing|not tested",
+      "title": "new behaviour without tests (team rule R4)",
+      "rule": "R4",
+      "category": "tests"
+    }
+  ]
+}

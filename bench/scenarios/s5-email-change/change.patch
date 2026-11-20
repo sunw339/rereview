@@ -1,0 +1,96 @@
+diff --git a/src/main/java/com/example/shop/customer/Customer.java b/src/main/java/com/example/shop/customer/Customer.java
+index bfaf63f..e3d3145 100644
+--- a/src/main/java/com/example/shop/customer/Customer.java
++++ b/src/main/java/com/example/shop/customer/Customer.java
+@@ -4,6 +4,7 @@ import jakarta.persistence.Entity;
+ import jakarta.persistence.GeneratedValue;
+ import jakarta.persistence.Id;
+ import jakarta.persistence.Table;
++import java.time.Instant;
+ 
+ @Entity
+ @Table(name = "customers")
+@@ -17,6 +18,8 @@ public class Customer {
+ 
+     private String email;
+ 
++    private Instant emailChangedAt;
++
+     protected Customer() {
+     }
+ 
+@@ -25,6 +28,11 @@ public class Customer {
+         this.email = email;
+     }
+ 
++    public void changeEmail(String email, Instant at) {
++        this.email = email;
++        this.emailChangedAt = at;
++    }
++
+     public Long getId() {
+         return id;
+     }
+diff --git a/src/main/java/com/example/shop/customer/CustomerController.java b/src/main/java/com/example/shop/customer/CustomerController.java
+new file mode 100644
+index 0000000..0271814
+--- /dev/null
++++ b/src/main/java/com/example/shop/customer/CustomerController.java
+@@ -0,0 +1,23 @@
++package com.example.shop.customer;
++
++import org.springframework.web.bind.annotation.PatchMapping;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RequestParam;
++import org.springframework.web.bind.annotation.RestController;
++
++@RestController
++@RequestMapping("/api/customers")
++public class CustomerController {
++
++    private final CustomerService customerService;
++
++    public CustomerController(CustomerService customerService) {
++        this.customerService = customerService;
++    }
++
++    @PatchMapping("/{customerId}/email")
++    public void changeEmail(@PathVariable Long customerId, @RequestParam String email) {
++        customerService.changeEmail(customerId, email);
++    }
++}
+diff --git a/src/main/java/com/example/shop/customer/CustomerService.java b/src/main/java/com/example/shop/customer/CustomerService.java
+new file mode 100644
+index 0000000..9b6da1a
+--- /dev/null
++++ b/src/main/java/com/example/shop/customer/CustomerService.java
+@@ -0,0 +1,28 @@
++package com.example.shop.customer;
++
++import com.example.shop.common.NotFoundException;
++import java.time.Instant;
++import org.slf4j.Logger;
++import org.slf4j.LoggerFactory;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
++
++@Service
++public class CustomerService {
++
++    private static final Logger log = LoggerFactory.getLogger(CustomerService.class);
++
++    private final CustomerRepository customerRepository;
++
++    public CustomerService(CustomerRepository customerRepository) {
++        this.customerRepository = customerRepository;
++    }
++
++    @Transactional
++    public void changeEmail(Long customerId, String email) {
++        Customer customer = customerRepository.findById(customerId)
++                .orElseThrow(() -> new NotFoundException("customer", customerId));
++        log.info("customer {} email changed from {} to {}", customerId, customer.getEmail(), email);
++        customer.changeEmail(email, Instant.now());
++    }
++}

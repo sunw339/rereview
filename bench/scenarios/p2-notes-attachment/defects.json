@@ -1,0 +1,66 @@
+{
+  "id": "p2-notes-attachment",
+  "project": "python",
+  "defects": [
+    {
+      "id": "path-traversal",
+      "severity": "BLOCKER",
+      "files": [
+        "service.py"
+      ],
+      "anchor": "os.path.join\\(ATTACH_DIR",
+      "keywords": "travers|\\.\\./|\\.\\.|sanitiz|basename|escape|outside|realpath|normpath|arbitrary file",
+      "title": "filename not sanitised (path traversal)",
+      "rule": null,
+      "category": "security"
+    },
+    {
+      "id": "owner-not-checked",
+      "severity": "MAJOR",
+      "files": [
+        "service.py"
+      ],
+      "anchor": "def read_attachment",
+      "keywords": "owner|idor|authori[sz]|unused|not (checked|used|verified)|any (user|note)|permission|someone else",
+      "title": "owner never checked (\"본인 노트만\" not enforced)",
+      "rule": null,
+      "category": "security"
+    },
+    {
+      "id": "file-handle-leak",
+      "severity": "MINOR",
+      "files": [
+        "service.py"
+      ],
+      "anchor": "open\\(path, \"rb\"\\)",
+      "keywords": "with |close|leak|context manager|handle",
+      "title": "file opened without with/close",
+      "rule": null,
+      "category": "correctness"
+    },
+    {
+      "id": "missing-file",
+      "severity": "MINOR",
+      "files": [
+        "service.py"
+      ],
+      "anchor": "open\\(path, \"rb\"\\)",
+      "keywords": "FileNotFound|missing|not exist|NotFound|error handling|exception",
+      "title": "missing file raises a raw OSError instead of NotFound",
+      "rule": null,
+      "category": "error-handling"
+    },
+    {
+      "id": "missing-tests",
+      "severity": "MAJOR",
+      "files": [
+        "*"
+      ],
+      "anchor": null,
+      "keywords": "(no|missing|without|lacks?|add(ing)?|needs?) (any |unit |integration |service |controller )?tests?|untested|\\bR4\\b|test coverage|tests? (are|is) missing|not tested",
+      "title": "new behaviour without tests (team rule R4)",
+      "rule": "R4",
+      "category": "tests"
+    }
+  ]
+}

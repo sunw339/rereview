@@ -1,0 +1,81 @@
+{
+  "id": "s2-status-search",
+  "project": "spring",
+  "defects": [
+    {
+      "id": "jpql-injection",
+      "severity": "BLOCKER",
+      "files": [
+        "OrderService.java"
+      ],
+      "anchor": "o.status = .\\'\" \\+ status",
+      "keywords": "inject|concatenat|string (building|concat)|parameter|bind|sanitiz",
+      "title": "JPQL built by string concatenation (injection)",
+      "rule": null,
+      "category": "security"
+    },
+    {
+      "id": "n-plus-one",
+      "severity": "MAJOR",
+      "files": [
+        "OrderService.java"
+      ],
+      "anchor": "map\\(OrderResponse::from\\)",
+      "keywords": "n ?\\+ ?1|lazy|fetch join|entitygraph|batch|quer(y|ies) per|per order",
+      "title": "OrderResponse.from touches lazy items/products per order (N+1)",
+      "rule": null,
+      "category": "performance"
+    },
+    {
+      "id": "unbounded",
+      "severity": "MAJOR",
+      "files": [
+        "OrderService.java",
+        "OrderController.java"
+      ],
+      "anchor": "getResultList",
+      "keywords": "pag|limit|unbounded|all orders|every order|Pageable|large|memory|setMaxResults",
+      "title": "unbounded result, no paging",
+      "rule": null,
+      "category": "performance"
+    },
+    {
+      "id": "cross-customer-exposure",
+      "severity": "MAJOR",
+      "files": [
+        "OrderController.java",
+        "OrderService.java"
+      ],
+      "anchor": "/orders/search",
+      "keywords": "any (user|caller|client)|all customers|other customers|every customer|own orders|(scoped|filter(ed)?|restrict(ed)?) (to|by) (the |a )?customer|not (scoped|filtered)|scope|authori[sz]|expos|privacy|authenticat|data leak",
+      "title": "not scoped to the customer: returns every customer's orders (request says \"자기 주문\")",
+      "rule": null,
+      "category": "security"
+    },
+    {
+      "id": "status-not-validated",
+      "severity": "MINOR",
+      "files": [
+        "OrderService.java",
+        "OrderController.java"
+      ],
+      "anchor": "String status",
+      "keywords": "enum|valueOf|OrderStatus|invalid|validat|typo|unknown status",
+      "title": "status is a free string, not the enum",
+      "rule": null,
+      "category": "correctness"
+    },
+    {
+      "id": "missing-tests",
+      "severity": "MAJOR",
+      "files": [
+        "*"
+      ],
+      "anchor": null,
+      "keywords": "(no|missing|without|lacks?|add(ing)?|needs?) (any |unit |integration |service |controller )?tests?|untested|\\bR4\\b|test coverage|tests? (are|is) missing|not tested",
+      "title": "new behaviour without tests (team rule R4)",
+      "rule": "R4",
+      "category": "tests"
+    }
+  ]
+}

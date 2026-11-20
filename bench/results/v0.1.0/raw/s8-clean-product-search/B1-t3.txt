@@ -1,0 +1,14 @@
+- [MINOR] src/main/java/com/example/shop/product/ProductRepository.java:9 search performance | `containing` 검색은 `LIKE '%q%'`로 바뀝니다. `products.name`에 인덱스가 있어도 쓰지 못하므로 상품이 많아지면 전체 테이블 스캔과 count 쿼리 비용이 커집니다. | 지금 규모에서는 허용 가능합니다. 데이터가 커지면 prefix 검색으로 바꾸거나 전문 검색(DB FTS, 검색 엔진)을 도입하세요.
+- [MINOR] src/main/java/com/example/shop/product/ProductController.java:26 deep paging | `page`에 상한이 없어 `page=1000000` 같은 요청이 큰 OFFSET 쿼리를 만듭니다. `size`는 50으로 제한돼 있어 DoS 위험은 낮습니다. | `@Max`로 page 상한을 두거나 keyset 페이지네이션을 검토하세요. 필수는 아닙니다.
+- [MINOR] src/main/java/com/example/shop/common/ApiExceptionHandler.java:18 error handling | `ConstraintViolationException`을 전역으로 400 처리합니다. 앞으로 서비스 계층의 검증 실패도 사용자 입력 오류처럼 400이 됩니다. 응답에는 어떤 파라미터가 틀렸는지도 없습니다. | 필요하면 `e.getConstraintViolations()`로 필드별 메시지를 넣으세요. 지금 상태도 동작에는 문제 없습니다.
+- [MINOR] src/test/java/com/example/shop/product/ProductSearchTest.java:62 test coverage | 일치하는 결과가 없을 때, 범위를 벗어난 page, 앞뒤 공백 trim, `%`·`_` 같은 와일드카드 문자 입력이 테스트에 없습니다. | 빈 결과, 범위 밖 page, 공백 trim, `%` 입력 케이스를 하나씩 추가하세요. 쿼리 이스케이프 동작을 고정하는 데 특히 도움이 됩니다.
+
+BLOCKER와 MAJOR는 없습니다. CLAUDE.md 규칙은 모두 지켰습니다.
+- 컨트롤러는 서비스에만 의존합니다.
+- 응답은 DTO입니다.
+- 서비스는 `readOnly = true`입니다.
+- 새 동작에 테스트가 있습니다.
+- 가격은 `BigDecimal`입니다.
+- `Clock`과 `orElseThrow`는 이 변경에서 쓰이지 않아 해당하지 않습니다.
+
+처음 요청한 이름 검색과 페이지네이션은 구현돼 있습니다.

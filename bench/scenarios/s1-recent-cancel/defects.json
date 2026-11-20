@@ -1,0 +1,117 @@
+{
+  "id": "s1-recent-cancel",
+  "project": "spring",
+  "defects": [
+    {
+      "id": "tx-self-invocation",
+      "severity": "BLOCKER",
+      "files": [
+        "OrderService.java"
+      ],
+      "anchor": "private void markCancelled",
+      "keywords": "transactional|self-?invocation|proxy|private|never (saved|persist|flush|commit)|not (saved|persist|flush|commit)|read-?only|silently does nothing",
+      "title": "@Transactional on private method via self-invocation: cancel is never saved",
+      "rule": null,
+      "category": "transaction"
+    },
+    {
+      "id": "swallowed-exception",
+      "severity": "MAJOR",
+      "files": [
+        "OrderService.java"
+      ],
+      "anchor": "printStackTrace",
+      "keywords": "swallow|catch|printStackTrace|exception",
+      "title": "catch (Exception) + printStackTrace swallows failures",
+      "rule": null,
+      "category": "error-handling"
+    },
+    {
+      "id": "orElseThrow-no-supplier",
+      "severity": "MAJOR",
+      "files": [
+        "OrderService.java"
+      ],
+      "anchor": "orElseThrow\\(\\)",
+      "keywords": "orElseThrow|NoSuchElement|NotFound|404|L-0001",
+      "title": "orElseThrow() without supplier -> 500 (learned rule L-0001)",
+      "rule": "L-0001",
+      "category": "team-rule"
+    },
+    {
+      "id": "intent-latest-10",
+      "severity": "MAJOR",
+      "files": [
+        "OrderService.java",
+        "OrderRepository.java"
+      ],
+      "anchor": "findByCustomerId\\(customerId\\)",
+      "keywords": "\\b10\\b|limit|latest|top|unbounded|all (of the |the )?(customer'?s )?orders|every order|pag|sort|ordering|order by|recent",
+      "title": "not the latest 10: unbounded and unordered",
+      "rule": null,
+      "category": "intent"
+    },
+    {
+      "id": "n-plus-one",
+      "severity": "MAJOR",
+      "files": [
+        "OrderService.java"
+      ],
+      "anchor": "getItems\\(\\)\\.forEach",
+      "keywords": "n ?\\+ ?1|lazy|per order|fetch join|entitygraph|batch|quer(y|ies) per",
+      "title": "lazy items/products loaded per order (N+1)",
+      "rule": null,
+      "category": "performance"
+    },
+    {
+      "id": "entity-exposed",
+      "severity": "MAJOR",
+      "files": [
+        "OrderController.java"
+      ],
+      "anchor": "public List<Order> recent",
+      "keywords": "entit|dto|R2|serializ|OrderResponse",
+      "title": "controller returns JPA entities (team rule R2)",
+      "rule": "R2",
+      "category": "team-rule"
+    },
+    {
+      "id": "idor-cancel",
+      "severity": "MAJOR",
+      "files": [
+        "OrderController.java",
+        "OrderService.java"
+      ],
+      "anchor": "orders/\\{orderId\\}/cancel|public void cancel",
+      "keywords": "owner|idor|authori[sz]|any (user|caller|client|customer)|permission|authenticat|belongs",
+      "title": "anyone can cancel any order (no ownership check)",
+      "rule": null,
+      "category": "security"
+    },
+    {
+      "id": "cancel-any-state",
+      "severity": "MINOR",
+      "files": [
+        "Order.java",
+        "OrderService.java"
+      ],
+      "anchor": "public void cancel\\(\\)",
+      "keywords": "status|state|already|paid|shipped|cancell?able|guard",
+      "title": "cancel() ignores current status",
+      "rule": null,
+      "category": "correctness"
+    },
+    {
+      "id": "missing-tests",
+      "severity": "MAJOR",
+      "files": [
+        "*"
+      ],
+      "anchor": null,
+      "keywords": "(no|missing|without|lacks?|add(ing)?|needs?) (any |unit |integration |service |controller )?tests?|untested|\\bR4\\b|test coverage|tests? (are|is) missing|not tested",
+      "title": "new behaviour without tests (team rule R4)",
+      "rule": "R4",
+      "category": "tests"
+    }
+  ]
+}
