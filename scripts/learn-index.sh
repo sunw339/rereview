@@ -13,7 +13,11 @@ rules_index() { # file scope
             printf "- %s [%s] %s: %s (%s%s)\n", (id == "" ? "-" : id), (sev == "" ? "?" : sev),
                 (app == "" ? "all files" : "applies " app), title, scope, (from == "" ? "" : ", from " from)
         }
+        incom { if (index($0, "-->")) incom = 0; next }
+        /^[ \t]*<!--/ { if (!index($0, "-->")) incom = 1; next }
+        !seen_section && $0 !~ /^## / && $0 !~ /^# / && $0 !~ /^[ \t]*$/ { general++ }
         /^## / {
+            seen_section = 1
             out(); t = substr($0, 4); id = ""; sev = ""; app = ""; from = ""
             if (match(t, /^[A-Za-z]+-?[0-9]+\.[ \t]*/)) { id = substr(t, 1, RLENGTH); sub(/\.[ \t]*$/, "", id); t = substr(t, RLENGTH + 1) }
             title = t; next
@@ -21,7 +25,7 @@ rules_index() { # file scope
         title != "" && tolower($0) ~ /^applies:/ { app = $0; sub(/^[^:]*:[ \t]*/, "", app) }
         title != "" && tolower($0) ~ /^severity:/ { sev = $0; sub(/^[^:]*:[ \t]*/, "", sev) }
         title != "" && tolower($0) ~ /^learned-from:/ { from = $0; sub(/^[^:]*:[ \t]*/, "", from); sub(/[ \t]*·.*/, "", from) }
-        END { out() }' "$1"
+        END { out(); if (general) printf "- (general) %d line(s) outside sections, sent with every review (%s)\n", general, scope }' "$1"
 }
 
 checks_index() { # file scope

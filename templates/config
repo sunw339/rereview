@@ -24,11 +24,17 @@ lite_max_lines=80
 # off | auto (large + risky -> deep_model) | always
 deep_review=off
 deep_min_lines=600
-# Max changed lines per packet; bigger change sets are split into parallel packets.
-batch_max_lines=1200
+# Packet size: bigger change sets are split into packets reviewed by parallel subagents.
+batch_max_lines=600
+batch_max_files=6
 # Diff context lines and per-file cap (the reviewer can still Read more).
 context_lines=6
 max_file_diff_lines=400
+# Send the CLAUDE.md / AGENTS.md that govern the reviewed files (code blocks stripped, capped).
+include_claude_md=on
+claude_md_max_lines=120
+# Files your tests write that are not in .gitignore (comma globs), e.g. coverage/**,reports/**
+fingerprint_exclude=
 # Language of the findings text: en is the cheapest in tokens.
 report_language=en
 # Extra skip globs (comma separated), added to docs/lockfiles/binaries.

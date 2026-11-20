@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# PostToolUse / PostToolUseFailure hook on Read|Grep|Glob|Bash.
+# PostToolUse / PostToolUseFailure hook on Read|Grep|Glob|Bash|Write|Edit.
 # Records what Claude has looked at in this session so edit-guard.sh can tell
 # "edits code it has read" from "edits code blind". Prints nothing (zero tokens).
 #
@@ -18,8 +18,9 @@ lines=""
 add() { lines="$lines$1"$'\t'"$2"$'\n'; }
 
 case "$tool" in
-    Read)
-        f="$(rr_json file_path)"
+    Read|Write|Edit|MultiEdit|NotebookEdit)
+        # Content Claude wrote itself is content it has seen.
+        f="$(rr_json file_path)"; [ -n "$f" ] || f="$(rr_json notebook_path)"
         [ -n "$f" ] && add R "$(rr_abspath "$f" "$cwd")"
         ;;
     Grep|Glob)

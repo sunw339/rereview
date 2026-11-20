@@ -48,6 +48,44 @@ fi
 pdir="$RR_STATE/packets/$packet_id"
 block_on="$(rr_config block_on BLOCKER,MAJOR)"
 
+# ---- Was this a real review of the packet? Check the reviewer's own transcript:
+# its prompt must be exactly "Review packet: <path>" (nothing the main agent could
+# use to steer it) and it must have Read the packet. No transcript -> unverified.
+pkt="$pdir/packet.md"
+tpath="$(rr_json agent_transcript_path)"
+if [ -z "$tpath" ]; then
+    main_t="$(rr_json transcript_path)"
+    [ -n "$main_t" ] && [ -n "$agent_id" ] && tpath="${main_t%.jsonl}/subagents/agent-$agent_id.jsonl"
+fi
+case "$tpath" in "~/"*) tpath="$HOME/${tpath#\~/}" ;; esac
+reject() {
+    printf '%s (packet %s)\n' "$1" "$packet_id" > "$RR_STATE/rejected"
+    rr_log "verdict rejected packet=$packet_id: $1"
+    exit 0
+}
+if [ -n "$tpath" ] && [ -f "$tpath" ]; then
+    if rr_have_jq; then
+        first_prompt="$(jq -rs '[.[] | select(.type == "user") | .message.content | strings][0] // ""' "$tpath" 2>/dev/null)"
+    else
+        first_prompt="$(grep -m 1 '"type":"user"' "$tpath" | LC_ALL=C awk -v KEY=content -f "$RR_LIB_DIR/json.awk")"
+    fi
+    first_prompt="$(printf '%s' "$first_prompt" | tr '\n\t' '  ' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
+    if [ "$first_prompt" != "Review packet: $pkt" ]; then
+        reject "the reviewer was started with extra text in its prompt. Start it with exactly: Review packet: $pkt"
+    fi
+    if ! grep -F "\"file_path\":\"$pkt\"" "$tpath" | grep -q '"name":"Read"'; then
+        if [ "$event" = "SubagentStop" ] && ! rr_json_true stop_hook_active; then
+            reason="Your verdict was not recorded: you did not read the packet. Read $pkt with the Read tool, review the change, then reply with the verdict block."
+            printf '{"decision":"block","reason":"%s"}\n' "$(rr_json_escape "$reason")"
+            exit 0
+        fi
+        reject "the reviewer did not read the packet"
+    fi
+else
+    rr_log "verdict unverified packet=$packet_id (no transcript)"
+fi
+rm -f "$RR_STATE/rejected"
+
 # Findings -> "SEVERITY<TAB>path"
 printf '%s\n' "$report" | sed -n 's/^[[:space:]]*[-*][[:space:]]*\[\([A-Z]*\)\][[:space:]]*\([^[:space:]]*\).*/\1	\2/p' \
     | awk -F'\t' '{ p = $2; gsub(/`/, "", p); sub(/^\.\//, "", p); sub(/:[0-9,-]*$/, "", p); sub(/[:,;]+$/, "", p); print $1 "\t" p }' > "$pdir/findings.tsv"
@@ -56,17 +94,29 @@ blocking_paths="$(awk -F'\t' -v b=",$block_on," 'index(b, "," $1 ",") { print $2
 n_block="$(awk -F'\t' -v b=",$block_on," 'index(b, "," $1 ",")' "$pdir/findings.tsv" | grep -c .)"
 n_other="$(awk -F'\t' -v b=",$block_on," '!index(b, "," $1 ",")' "$pdir/findings.tsv" | grep -c .)"
 
+# Map every blocking finding to packet files. Paths may come back absolute, with
+# ./ or as a bare file name; a blocking finding that matches no packet file means
+# we cannot tell which file failed, so nothing is cached.
+cut -f2 "$pdir/files" > "$pdir/paths"
+printf '%s\n' "$blocking_paths" | awk -v pf="$pdir/paths" -v root="$RR_REPO/" '
+    function ends(s, t) { return length(s) >= length(t) && substr(s, length(s) - length(t) + 1) == t }
+    BEGIN { while ((getline l < pf) > 0) P[++n] = l }
+    NF {
+        bp = $0; if (index(bp, root) == 1) bp = substr(bp, length(root) + 1)
+        hit = 0
+        for (i = 1; i <= n; i++) if (P[i] == bp || ends(P[i], "/" bp) || ends(bp, "/" P[i])) { print "HIT\t" P[i]; hit = 1 }
+        if (!hit) print "MISS\t" bp
+    }' > "$pdir/blockmap"
+
 cached=0
 if [ "$verdict" = "FAIL" ] && [ "$n_block" -eq 0 ]; then
     : # FAIL without attributable findings: cache nothing (conservative)
+elif grep -q '^MISS' "$pdir/blockmap"; then
+    rr_log "blocking finding outside the packet files: $(grep '^MISS' "$pdir/blockmap" | cut -f2 | head -n 3 | paste -sd' ' -) - nothing cached"
 else
     while IFS=$'\t' read -r st path key; do
         [ -n "$key" ] || continue
-        if printf '%s\n' "$blocking_paths" | awk -v p="$path" '
-            NF { if (p == $0 || (length($0) > 0 && substr(p, length(p) - length($0) + 1) == $0)) { f = 1; exit } }
-            END { exit !f }'; then
-            continue
-        fi
+        grep -Fxq "HIT	$path" "$pdir/blockmap" && continue
         rr_cache_put "$key" "pass packet=$packet_id agent=$agent_type path=$path at=$(rr_now)"
         cached=$((cached + 1))
     done < "$pdir/files"

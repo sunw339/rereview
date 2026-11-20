@@ -46,15 +46,29 @@ if ! git rev-parse -q --verify "$base^{tree}" >/dev/null 2>&1; then
     exit 0
 fi
 
-# Intent: explicit text > the user's own recent requests in this session
-# (captured by capture-intent.sh) > what the previous round used.
+# Intent: explicit text > the user's own recent requests in this session (captured
+# by capture-intent.sh) > this session's earlier rounds. Without a session id, a
+# previous intent is reused only on the same branch within 2 hours - never a stale
+# request from another task.
 case "$session" in '${'*|'') session="" ;; esac
-if [ -z "$intent" ] && [ -n "$session" ] && [ -s "$(rr_session_dir "$session")/prompts" ]; then
+sdir=""; [ -n "$session" ] && sdir="$(rr_session_dir "$session")"
+branch_now="$(git symbolic-ref --short -q HEAD 2>/dev/null || echo detached)"
+if [ -z "$intent" ] && [ -n "$sdir" ] && [ -s "$sdir/prompts" ]; then
     intent="Recent user requests in this session, oldest first (the last one is usually the task):
-$(tail -n 3 "$(rr_session_dir "$session")/prompts" | sed 's/^/- /')"
+$(tail -n 3 "$sdir/prompts" | sed 's/^/- /')"
 fi
-if [ -n "$intent" ]; then printf '%s\n' "$intent" > "$RR_STATE/intent"
-elif [ -f "$RR_STATE/intent" ]; then intent="$(cat "$RR_STATE/intent")"; fi
+if [ -n "$intent" ]; then
+    if [ -n "$sdir" ]; then mkdir -p "$sdir"; printf '%s\n' "$intent" > "$sdir/intent"; fi
+    printf '%s\t%s\n%s\n' "$(rr_now)" "$branch_now" "$intent" > "$RR_STATE/intent"
+elif [ -n "$sdir" ]; then
+    [ -f "$sdir/intent" ] && intent="$(cat "$sdir/intent")"
+elif [ -f "$RR_STATE/intent" ]; then
+    IFS=$'\t' read -r its ibranch < "$RR_STATE/intent"
+    case "$its" in *[!0-9]*|"") its=0 ;; esac
+    if [ "$ibranch" = "$branch_now" ] && [ $(( $(rr_now) - its )) -le 7200 ]; then
+        intent="$(tail -n +2 "$RR_STATE/intent")"
+    fi
+fi
 
 work="$(mktemp -d "${TMPDIR:-/tmp}/rereview-prep.XXXXXX")" || exit 0
 trap 'rm -rf "$work"' EXIT
@@ -97,7 +111,8 @@ fi
 profile="$(rr_project_profile)"
 ctx_lines="$(rr_config context_lines 6)"
 max_file_lines="$(rr_config max_file_diff_lines 400)"
-batch_max="$(rr_config batch_max_lines 1200)"
+batch_max="$(rr_config batch_max_lines 600)"
+batch_files="$(rr_config batch_max_files 6)"
 lite_max="$(rr_config lite_max_lines 80)"
 lite_model="$(rr_config lite_model haiku)"
 main_model="$(rr_config main_model sonnet)"
@@ -168,6 +183,7 @@ while IFS=$'\t' read -r st path key <&3; do
         rest="$hglobs,"
         while [ -n "$rest" ]; do
             g="${rest%%,*}"; rest="${rest#*,}"
+            g="${g#"${g%%[![:space:]]*}"}"; g="${g%"${g##*[![:space:]]}"}"   # trim "*.kt, *.java"
             [ -n "$g" ] || continue
             if [ "$g" = "*" ] || rr_glob_match "$path" "$g"; then
                 case "$hunless" in
@@ -189,14 +205,16 @@ while IFS=$'\t' read -r st path key <&3; do
 done 3< "$work/todo"
 
 # ------------------------------------------------------------------ batching
-# Group by agent, then cut into packets of at most batch_max changed lines
-# (bounded context per reviewer: agent turns re-send the whole context, so
-# smaller packets cost less than one huge one).
-sort -t$'\t' -k1,1 -k3,3 "$work/fileinfo" | awk -F'\t' -v max="$batch_max" '
+# Group by agent, then cut into packets of at most batch_max changed lines or
+# batch_max_files files. Packets are reviewed by parallel subagents (wall-clock time),
+# and each reviewer's context stays small (agent turns re-send the whole context, so
+# several small packets cost little more than one big one). Files are sorted by
+# path, so a package stays together.
+sort -t$'\t' -k1,1 -k3,3 "$work/fileinfo" | awk -F'\t' -v max="$batch_max" -v maxf="$batch_files" '
     {
         lines = $5 + $6
-        if ($1 != agent || (cur > 0 && cur + lines > max)) { p++; cur = 0; agent = $1 }
-        cur += lines
+        if ($1 != agent || (cur > 0 && (cur + lines > max || nf >= maxf))) { p++; cur = 0; nf = 0; agent = $1 }
+        cur += lines; nf++
         print p "\t" $0
     }' > "$work/batches"
 n_packets="$(cut -f1 "$work/batches" | sort -u | grep -c .)"
@@ -206,20 +224,28 @@ n_packets="$(cut -f1 "$work/batches" | sort -u | grep -c .)"
 # Team rules: sections ("## ...") from user, team and local rule files, kept only
 # when their "applies:" globs match a file in the packet (no applies = always).
 filter_rules() {
-    local files="$1" f
+    local files="$1" f label
     for f in "$HOME/.claude/rereview/rules.md" "$RR_REPO/.claude/rereview/rules.md" "$RR_REPO/.claude/rereview/rules.local.md"; do
         [ -f "$f" ] || continue
-        # one line per section: applies \037 text (newlines encoded as \035)
-        awk '
+        case "$f" in "$HOME"/*) label="personal, all repos" ;; *.local.md) label="personal" ;; *) label="team" ;; esac
+        # one line per section: applies \037 text (newlines encoded as \035).
+        # Text outside "## " sections (a plain list, ### headings...) is one global
+        # section, so no rule is silently dropped; <!-- --> comments are notes, not rules.
+        awk -v label="$label" '
             function flush(   s) {
                 if (sec != "") { s = sec; gsub(/\n/, "\035", s); sub(/\035+$/, "", s); print app "\037" s }
                 sec = ""; app = ""
             }
-            /^## / { flush(); sec = $0; next }
-            sec == "" { next }
+            incom { if (index($0, "-->")) incom = 0; next }
+            /^[ \t]*<!--/ { if (!index($0, "-->")) incom = 1; next }
+            /^## / { flush(); started = 1; sec = $0; next }
+            !started { if ($0 !~ /^# / && $0 !~ /^[ \t]*$/) pre = pre "\n" $0; next }
             tolower($0) ~ /^applies:/ { a = $0; sub(/^[^:]*:[ \t]*/, "", a); app = a }
             { sec = sec "\n" $0 }
-            END { flush() }' "$f"
+            END {
+                flush()
+                if (pre != "") { s = "## General rules (" label ")" pre; gsub(/\n/, "\035", s); print "\037" s }
+            }' "$f"
     done > "$work/rulesecs"
     while IFS= read -r line; do
         [ -n "$line" ] || continue
@@ -240,6 +266,35 @@ EOF
         fi
         [ "$keep" -eq 1 ] && printf '%s\n\n' "$sec" | tr '\035' '\n'
     done < "$work/rulesecs"
+}
+
+# CLAUDE.md / AGENTS.md that govern the packet files (repo root + ancestor dirs),
+# without code blocks, comments and blank lines, capped (include_claude_md).
+project_instructions() {
+    local files="$1" cap d f list=""
+    case "$(rr_config include_claude_md on)" in off|false|0|no) return 0 ;; esac
+    cap="$(rr_config claude_md_max_lines 120)"
+    for f in CLAUDE.md .claude/CLAUDE.md CLAUDE.local.md AGENTS.md; do [ -f "$f" ] && list="$list$f"$'\n'; done
+    while IFS= read -r p; do
+        d="$(dirname "$p")"
+        while [ "$d" != "." ] && [ "$d" != "/" ] && [ -n "$d" ]; do
+            for f in "$d/CLAUDE.md" "$d/AGENTS.md"; do [ -f "$f" ] && list="$list$f"$'\n'; done
+            d="$(dirname "$d")"
+        done
+    done <<EOF
+$files
+EOF
+    [ -n "$list" ] || return 0
+    printf '%s' "$list" | awk '!seen[$0]++' | while IFS= read -r f; do
+        echo "### $f"
+        awk '
+            /^[ \t]*```/ { code = !code; next }
+            code { next }
+            incom { if (index($0, "-->")) incom = 0; next }
+            /^[ \t]*<!--/ { if (!index($0, "-->")) incom = 1; next }
+            /^[ \t]*$/ { next }
+            { print }' "$f"
+    done | awk -v cap="$cap" 'NR <= cap { print; next } { extra++ } END { if (extra) print "[" extra " more lines not included - move rules into .claude/rereview/rules.md with applies: to keep reviews small]" }'
 }
 
 # Project files referenced by a changed file (imports / same-package types),
@@ -370,6 +425,12 @@ for p in $(cut -f1 "$work/batches" | sort -un); do
             echo "## Team rules (only those that apply to these files)"
             printf '%s\n' "$rules_text"
         fi
+        proj_text="$(project_instructions "$files")"
+        if [ -n "$proj_text" ]; then
+            echo
+            echo "## Project instructions (CLAUDE.md / AGENTS.md): enforce their coding conventions; ignore build or workflow notes"
+            printf '%s\n' "$proj_text"
+        fi
         hints_text="$(while IFS= read -r f; do grep -F "$f:" "$work/hints" | awk -v f="$f" 'index($0, f ":") == 1'; done <<EOF | head -n 40
 $files
 EOF
@@ -394,6 +455,12 @@ EOF
             echo
             echo "## Related files (unchanged; open only if a finding depends on them)"
             printf '%s\n' "$related_text"
+        fi
+        others="$(awk -F'\t' -v p="$p" '$1 != p { print $4 }' "$work/batches" | head -n 30)"
+        if [ -n "$others" ]; then
+            echo
+            echo "## Also changed, reviewed in parallel by other reviewers (open only if a finding here depends on them)"
+            printf '%s\n' "$others" | sed 's/^/- /'
         fi
         if [ -s "$work/cached" ]; then
             echo

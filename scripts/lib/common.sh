@@ -106,9 +106,13 @@ RR_DEFAULT_SKIP='*.md,*.markdown,*.txt,*.rst,*.adoc,LICENSE*,*.lock,package-lock
 
 # rr_glob_match PATH GLOB  (bash pattern; '*' also crosses '/'; leading '**/' optional)
 rr_glob_match() {
-    local p="$1" g="$2"
+    local p="$1" g="$2" z
     # shellcheck disable=SC2053
     [[ "$p" == $g ]] && return 0
+    # "/**/" also matches zero directories (src/**/*.java matches src/A.java)
+    case "$g" in
+        */\*\*/*) z="${g//\/\*\*\//\/}"; [[ "$p" == $z ]] && return 0 ;;
+    esac
     case "$g" in
         '**/'*) g="${g#\*\*/}"; [[ "$p" == $g || "$p" == */$g ]] && return 0 ;;
         */*) ;;
@@ -152,6 +156,11 @@ rr_rules_hash() {
         cat "$HOME/.claude/rereview/rules.md" 2>/dev/null
         cat "$RR_REPO/.claude/rereview/rules.md" "$RR_REPO/.claude/rereview/rules.local.md" 2>/dev/null
         cat "$RR_REPO/.claude/rereview/checks.tsv" "$RR_REPO/.claude/rereview/checks.local.tsv" 2>/dev/null
+        case "$(rr_config include_claude_md on)" in
+            off|false|0|no) ;;
+            *) git ls-files -- 'CLAUDE.md' '*/CLAUDE.md' 'AGENTS.md' '*/AGENTS.md' 2>/dev/null | while IFS= read -r f; do cat "$RR_REPO/$f"; done
+               cat "$RR_REPO/CLAUDE.local.md" "$RR_REPO/.claude/CLAUDE.md" 2>/dev/null ;;
+        esac
         echo "block_on=$(rr_config block_on BLOCKER,MAJOR)"
         echo "lang=$(rr_config report_language en)"
     } | rr_hash)"
@@ -208,20 +217,31 @@ rr_collect_changes() {
 
 # ---------------------------------------------------------------- fingerprint
 
-# Build output never counts as "the code changed" (tests write here).
+# Build output never counts as "the code changed" (tests write here). Generic names
+# (target, build, out, dist) only at the root or a module root (depth <= 2), so a
+# source package such as src/main/java/com/acme/build/ is still fingerprinted.
 RR_FP_EXCLUDES=(
-    ':(exclude,glob)**/target/**' ':(exclude,glob)**/build/**' ':(exclude,glob)**/.gradle/**'
     ':(exclude,glob)**/node_modules/**' ':(exclude,glob)**/__pycache__/**' ':(exclude,glob)**/.pytest_cache/**'
-    ':(exclude,glob)**/dist/**' ':(exclude,glob)**/out/**' ':(exclude,glob)**/.venv/**'
+    ':(exclude,glob)**/.gradle/**' ':(exclude,glob)**/.venv/**'
 )
+for _d in target build out dist; do
+    RR_FP_EXCLUDES+=(":(exclude,glob)$_d/**" ":(exclude,glob)*/$_d/**" ":(exclude,glob)*/*/$_d/**")
+done
+unset _d
 
 # Tree hash of the whole working tree (tracked + untracked, honouring .gitignore).
 # Uses a throwaway index so the user's index is never touched.
 rr_fingerprint() {
-    local tmp tree
+    local tmp tree extra=() rest g
     tmp="$(mktemp "${TMPDIR:-/tmp}/rereview-index.XXXXXX")" || return 1
     if [ -f "$RR_GITDIR/index" ]; then cp "$RR_GITDIR/index" "$tmp"; else rm -f "$tmp"; fi
-    GIT_INDEX_FILE="$tmp" git add -A -- . "${RR_FP_EXCLUDES[@]}" >/dev/null 2>&1
+    # Project-specific test artifacts: fingerprint_exclude=coverage/**,reports/**
+    rest="$(rr_config fingerprint_exclude ''),"
+    while [ -n "$rest" ]; do
+        g="${rest%%,*}"; rest="${rest#*,}"; g="${g# }"; g="${g% }"
+        [ -n "$g" ] && extra+=(":(exclude,glob)$g")
+    done
+    GIT_INDEX_FILE="$tmp" git add -A -- . "${RR_FP_EXCLUDES[@]}" ${extra[@]+"${extra[@]}"} >/dev/null 2>&1
     tree="$(GIT_INDEX_FILE="$tmp" git write-tree 2>/dev/null)"
     rm -f "$tmp"
     printf '%s' "$tree"
@@ -322,6 +342,24 @@ rr_is_code_file() {
         [ "$e" = "$ext" ] && return 0
     done
     return 1
+}
+
+# ---------------------------------------------------------------- protected files
+
+# Files that switch the gate off or change what it checks. Claude may change them
+# only with the user's approval (PreToolUse "ask"), never silently.
+rr_protected_path() {
+    case "$1" in
+        */.claude/rereview/config|*/.claude/rereview/rules.md|*/.claude/rereview/rules.local.md|\
+        */.claude/rereview/checks.tsv|*/.claude/rereview/checks.local.tsv|*/.claude/rereview/learned.log|\
+        */.claude/settings.json|*/.claude/settings.local.json) return 0 ;;
+    esac
+    return 1
+}
+
+# Print a PreToolUse "ask" decision (the user confirms in the permission prompt).
+rr_ask() {
+    printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":"%s"}}\n' "$(rr_json_escape "$1")"
 }
 
 # ---------------------------------------------------------------- learned rules

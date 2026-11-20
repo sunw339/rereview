@@ -30,7 +30,7 @@ one_line() { printf '%s' "$1" | tr '\t\r\n' '   ' | sed 's/^[[:space:]]*//; s/[[
 
 ensure_rules_file() {
     [ -f "$1" ] && return 0
-    printf '# Review rules\n\nOne `## ` section per rule; optional `applies:` globs and `severity:` lines.\nRules with an L- id were learned from review comments (`learned-from:`).\n' > "$1"
+    printf '# Review rules\n\n<!-- One "## " section per rule; optional "applies:" globs and "severity:" lines.\nRules with an L- id were learned from review comments ("learned-from:"). -->\n' > "$1"
 }
 ensure_checks_file() {
     [ -f "$1" ] && return 0

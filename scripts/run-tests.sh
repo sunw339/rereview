@@ -41,7 +41,11 @@ counts() {
 
 if [ "$rc" -eq 0 ]; then
     if [ "$fp_before" != "$fp_after" ]; then
-        echo "rereview tests: PASS (${dur}s) but source files changed while the tests ran - not recorded. Re-run when nothing else is editing."
+        changed="$(git diff-tree -r --name-only "$fp_before" "$fp_after" 2>/dev/null | head -n 8)"
+        echo "rereview tests: PASS (${dur}s) but these files changed while the tests ran, so the pass was not recorded:"
+        printf '%s\n' "${changed:-  (unknown)}" | sed 's/^/  /'
+        echo "  If the tests themselves write them (coverage, reports, snapshots), add them to .gitignore or to"
+        echo "  fingerprint_exclude=<glob>,<glob> in .claude/rereview/config, then re-run. Otherwise re-run when nothing else is editing."
         exit 0
     fi
     printf 'pass\t%s\t%s\t%ss\n' "$(rr_now)" "$cmd" "$dur" > "$RR_STATE/tests/$fp_before"

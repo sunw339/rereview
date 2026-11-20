@@ -24,6 +24,10 @@ block() { printf 'rereview edit-guard: %s\n' "$1" >&2; exit 2; }
 case "$abs" in
     */.git/*) block "files inside .git (including the review gate state) are not edited by Claude." ;;
 esac
+if rr_protected_path "$abs"; then
+    rr_ask "rereview: this edit changes the review gate's configuration or rules (${abs#"$HOME"/}). Approve only if you asked for it."
+    exit 0
+fi
 
 dir="$(dirname "$abs")"
 rr_cd_repo "$(rr_existing_dir "$dir")" || exit 0

@@ -11,6 +11,17 @@ if [ "${1:-}" = "--reason-stdin" ]; then reason="$(cat | tr '\n\t' '  ')"; else 
 reason="$(printf '%s' "$reason" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
 if [ -z "$reason" ]; then echo "rereview waive: a reason is required, e.g. /rereview:waive generated code, reviewed upstream"; exit 1; fi
 if ! rr_cd_repo "$PWD"; then echo "rereview waive: not inside a git repository."; exit 1; fi
+# Only right after the user typed /rereview:waive (token from user-command.sh), or
+# when a person runs this script in their own terminal with REREVIEW_WAIVE_BY_USER=1
+# (Claude's Bash calls that mention this script are stopped by commit-gate.sh).
+if [ -z "${REREVIEW_WAIVE_BY_USER:-}" ]; then
+    tok="$RR_STATE/waive-token"
+    if [ ! -f "$tok" ] || [ $(( $(rr_now) - $(cut -f1 "$tok") )) -gt 900 ]; then
+        echo "rereview waive: only the user can waive - type /rereview:waive <reason> (or run this script yourself with REREVIEW_WAIVE_BY_USER=1)."
+        exit 1
+    fi
+    rm -f "$tok"
+fi
 
 n=0; names=""
 while IFS=$'\t' read -r st path key cached; do
