@@ -1,0 +1,15 @@
+{
+  "name": "rereview",
+  "displayName": "rereview - review gate",
+  "version": "0.1.0",
+  "description": "Commit gate for Claude Code: changes are reviewed by a fresh-context subagent (bugs, performance, team rules, structure, security, user intent) and tested before Claude can commit. Spring/JPA profile built in, works for any language. Token-frugal: cached reviews, model routing, zero-token static checks.",
+  "author": {
+    "name": "sunw339",
+    "url": "https://github.com/sunw339"
+  },
+  "homepage": "https://github.com/sunw339/rereview",
+  "repository": "https://github.com/sunw339/rereview",
+  "license": "MIT",
+  "keywords": ["code-review", "commit-gate", "spring", "jpa", "hooks", "subagent", "tokens", "pull-request"],
+  "network": { "hosts": ["github.com", "api.github.com"] }
+}

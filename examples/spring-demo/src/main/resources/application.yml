@@ -1,0 +1,12 @@
+spring:
+  application:
+    name: spring-demo
+  datasource:
+    url: jdbc:h2:mem:shop;DB_CLOSE_DELAY=-1
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: create-drop
+    properties:
+      hibernate:
+        default_batch_fetch_size: 100

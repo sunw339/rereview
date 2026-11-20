@@ -1,0 +1,46 @@
+# Built-in static hints. Run by bash/awk on ADDED lines only (zero model tokens).
+# They are passed to the reviewer as unverified hints with exact file:line, so it
+# verifies instead of hunting. Add your own in .claude/rereview/checks.tsv.
+#
+# Columns (TAB separated):
+#   id  globs(comma)  flags  regex(ERE)  unless(ERE or -)  message
+# flags: "i" = case-insensitive (write the regex in lower case), "-" = none.
+# Portable ERE only: no {n,m} intervals (some awk builds mishandle them) and no \b, \d, \s.
+#
+# ---- JPA / Spring
+jpa-eager	*.java,*.kt	-	FetchType\.EAGER	-	EAGER fetch: over-fetching / N+1 risk; prefer LAZY + fetch join or @EntityGraph
+jpa-to-one-default-eager	*.java,*.kt	-	@(ManyToOne|OneToOne)([^A-Za-z]|$)	LAZY	@ManyToOne/@OneToOne default to EAGER; add fetch = FetchType.LAZY
+lombok-data-entity	*.java	-	^[[:space:]]*@(Data|EqualsAndHashCode|ToString)([^A-Za-z]|$)	-	Lombok @Data/@ToString/@EqualsAndHashCode on a JPA entity can trigger lazy loads / recursion; check if this is an entity
+tx-in-controller	*Controller.java,*Controller.kt	-	@Transactional	-	@Transactional in a controller: transaction boundary belongs in the service layer
+tx-readonly-write	*.java,*.kt	-	@Transactional\(readOnly[[:space:]]*=[[:space:]]*true	-	readOnly transaction: make sure this method does not write
+query-concat	*.java,*.kt	-	(createQuery|createNativeQuery|@Query|jdbcTemplate\.[a-zA-Z]+|executeQuery|prepareStatement)[[:space:]]*\(.*"[[:space:]]*\+	-	query built with string concatenation: injection risk; use parameters
+find-all-unbounded	*.java,*.kt	-	\.findAll\(\)	Pageable|Sort	unbounded findAll(): loads the whole table; page or filter
+csrf-disabled	*.java,*.kt	i	csrf\(.*disable|csrf\(\)\.disable	-	CSRF disabled: fine only for stateless token APIs; confirm
+permit-all	*.java,*.kt	-	anyRequest\(\)\.permitAll\(\)	-	anyRequest().permitAll(): every endpoint is public
+cors-wildcard	*.java,*.kt	-	(allowedOrigins|allowedOriginPatterns|@CrossOrigin)\(.*"\*"	-	CORS wildcard origin
+open-in-view	*.yml,*.yaml,*.properties	-	open-in-view[[:space:]]*[:=][[:space:]]*true	-	spring.jpa.open-in-view=true hides lazy loading in the web layer (N+1 in views/serializers)
+show-sql	*.yml,*.yaml,*.properties	-	(show-sql|show_sql)[[:space:]]*[:=][[:space:]]*true	-	show-sql=true in shared config: noisy logs in production
+field-injection	*.java	-	^[[:space:]]*@Autowired[[:space:]]*$	-	@Autowired on its own line: if this is a field, prefer constructor injection
+valid-missing	*Controller.java,*Controller.kt	-	@RequestBody[[:space:]]+[A-Z]	@Valid|@Validated	@RequestBody without @Valid: input is not validated
+# ---- errors / logging (all languages)
+catch-broad	*.java,*.kt,*.scala,*.cs	-	catch[[:space:]]*\([[:space:]]*(final[[:space:]]+)?(Exception|Throwable|RuntimeException)[[:space:]]	-	broad catch: can swallow bugs or mark a transaction rollback-only
+catch-empty	*.java,*.kt,*.js,*.ts,*.jsx,*.tsx,*.cs,*.php	-	catch[[:space:]]*(\([^)]*\))?[[:space:]]*\{[[:space:]]*\}	-	empty catch block: error swallowed
+py-bare-except	*.py	-	^[[:space:]]*except[[:space:]]*:	-	bare except: catches KeyboardInterrupt/SystemExit too
+py-except-pass	*.py	-	except.*:[[:space:]]*pass[[:space:]]*$	-	exception swallowed with pass
+print-stack	*.java,*.kt	-	printStackTrace\(	-	printStackTrace: use the logger and keep the cause
+sysout	*.java,*.kt	-	System\.(out|err)\.print	-	System.out/err in application code: use the logger
+debug-print-js	*.js,*.ts,*.jsx,*.tsx,*.vue,*.svelte	-	console\.(log|debug)\(	-	console.log left in code
+debug-print-go	*.go	-	fmt\.Print(ln|f)?\(	_test\.go	fmt.Print in non-test Go code: use the logger
+go-ignored-err	*.go	-	(^|[[:space:]])_[[:space:]]*(,[[:space:]]*_)?[[:space:]]*:?=[[:space:]]*[A-Za-z_.]+\(	-	error result discarded with _
+# ---- security (all languages)
+secret-literal	*	i	(password|passwd|secret|api[_-]?key|access[_-]?key|token)[a-z_]*["']?[[:space:]]*[:=][[:space:]]*["'][^"' ][^"' ][^"' ][^"' ][^"' ][^"' ][^"' ][^"' ]+["']	example|dummy|changeme|test|\$\{	hard-coded secret-looking literal
+sql-concat	*.py,*.js,*.ts,*.go,*.rb,*.php,*.cs	i	(select|insert|update|delete)[[:space:]].*["'`][[:space:]]*\+|f["'](select|insert|update|delete)[[:space:]].*\{	-	SQL built by string concatenation/interpolation: injection risk
+eval-use	*.js,*.ts,*.py,*.php,*.rb	-	(^|[^A-Za-z0-9_.])eval[[:space:]]*\(	-	eval(): code injection risk
+weak-hash	*	i	(^|[^a-z])(md5|sha1)([^a-z0-9]|$)	-	MD5/SHA-1: not for passwords or signatures
+http-plain	*	-	"http://[^"]*"	localhost|127\.0\.0\.1|0\.0\.0\.0|example\.(com|org)|w3\.org|xmlns|schemas	plain http URL
+# ---- tests / leftovers
+test-disabled	*	-	@Disabled|@Ignore([^A-Za-z]|$)|\.skip\(|xit\(|xdescribe\(|@pytest\.mark\.skip|t\.Skip\(	-	test disabled
+test-focused	*	-	(it|describe|test)\.only\(|fit\(|fdescribe\(	-	focused test (.only): other tests will not run
+ts-any	*.ts,*.tsx	-	:[[:space:]]*any([^A-Za-z0-9_]|$)	-	explicit any: type safety lost
+ts-ignore	*.ts,*.tsx	-	@ts-ignore|@ts-nocheck	-	type check suppressed
+todo-left	*	-	(TODO|FIXME|XXX)([^A-Za-z]|$)	-	TODO/FIXME left in the change

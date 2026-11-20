@@ -1,0 +1,9 @@
+# Team static checks: regex rules run by bash on ADDED lines (zero model tokens).
+# Matches are handed to the reviewer as hints with file:line; it confirms or discards them.
+# Columns (TAB separated): id  globs(comma)  flags(i or -)  regex(ERE)  unless(ERE or -)  message
+# With flag "i" write the regex in lower case. Portable ERE only: no {n,m}, \b, \d, \s (use [[:space:]]).
+#
+# Examples (remove the leading "# " to enable):
+# no-localdatetime-now	*.java	-	LocalDateTime\.now\(\)	-	use the injected Clock so time is testable
+# no-optional-get	*.java	-	\.get\(\)[[:space:]]*;	-	Optional.get() without isPresent: use orElseThrow
+# no-wildcard-import	*.java,*.kt	-	^import[[:space:]].*\.\*;?$	-	wildcard import

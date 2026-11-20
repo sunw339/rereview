@@ -1,0 +1,41 @@
+# rereview configuration (key=value). Personal overrides: ~/.claude/rereview/config
+# Every key can also be set with an environment variable REREVIEW_<KEY>.
+
+# --- gate
+enabled=true
+# Severities that fail a review and block the commit.
+block_on=BLOCKER,MAJOR
+# Test command; empty = auto-detect (gradle/maven/npm/pnpm/yarn/pytest/go/cargo/make). "none" = no tests.
+test_command=
+require_tests=true
+# After a PASS + commit: none | ask | push | pr
+after_pass=ask
+# Base branch for PRs (empty = origin/HEAD, then main/master).
+base_branch=
+
+# --- reviewer routing (token budget)
+# spring | generic (empty = auto-detect from the build file)
+profile=
+lite_model=haiku
+main_model=sonnet
+deep_model=opus
+# Packets up to this many changed lines with no risk signals go to lite_model.
+lite_max_lines=80
+# off | auto (large + risky -> deep_model) | always
+deep_review=off
+deep_min_lines=600
+# Max changed lines per packet; bigger change sets are split into parallel packets.
+batch_max_lines=1200
+# Diff context lines and per-file cap (the reviewer can still Read more).
+context_lines=6
+max_file_diff_lines=400
+# Language of the findings text: en is the cheapest in tokens.
+report_language=en
+# Extra skip globs (comma separated), added to docs/lockfiles/binaries.
+skip=
+
+# --- edit guard
+guard=on
+guard_signature=on
+guard_new_file=on
+# guard_ext=java kt py ts ...   (default: common code extensions)

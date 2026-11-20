@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Human override: mark the currently unreviewed files as reviewed (and optionally
+# the tests as passed) with a reason. Meant to be run only through the
+# user-invoked /rereview:waive skill. Every waiver is logged and listed in the PR body.
+# Usage: waive.sh [--tests] <reason...>
+. "$(dirname "$0")/lib/common.sh"
+
+tests=0
+if [ "${1:-}" = "--tests" ]; then tests=1; shift; fi
+reason="$*"
+if [ -z "$reason" ]; then echo "rereview waive: a reason is required, e.g. /rereview:waive generated code, reviewed upstream"; exit 1; fi
+if ! rr_cd_repo "$PWD"; then echo "rereview waive: not inside a git repository."; exit 1; fi
+
+n=0; names=""
+while IFS=$'\t' read -r st path key cached; do
+    [ "$cached" = "0" ] || continue
+    rr_cache_put "$key" "waived reason=$reason path=$path at=$(rr_now)"
+    n=$((n + 1)); names="$names$path"$'\n'
+done <<EOF
+$(rr_collect_changes)
+EOF
+
+if [ "$tests" -eq 1 ]; then
+    mkdir -p "$RR_STATE/tests"
+    printf 'waived\t%s\t%s\n' "$(rr_now)" "$reason" > "$RR_STATE/tests/$(rr_fingerprint)"
+fi
+printf '%s\twaive\tuser\tWAIVED\tfiles=%s\tcached=%s\tblocking=0\tother=0\t%s\n' "$(rr_now)" "$n" "$n" "$reason" >> "$RR_STATE/reviews.log"
+rr_log "waive files=$n tests=$tests reason=$reason"
+extra=""; [ "$tests" -eq 1 ] && extra=", tests marked passed"
+echo "rereview waive: $n file(s) marked reviewed$extra - reason: $reason"
+[ "$n" -eq 0 ] || echo "  $(printf '%s' "$names" | rr_join_limit 8)"

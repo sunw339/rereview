@@ -1,0 +1,17 @@
+{
+  "name": "rereview",
+  "description": "rereview: a review-and-test gate for Claude Code commits.",
+  "owner": {
+    "name": "sunw339",
+    "url": "https://github.com/sunw339"
+  },
+  "plugins": [
+    {
+      "name": "rereview",
+      "source": "./",
+      "description": "Commit gate: fresh-context subagent review + tests before Claude commits. Spring/JPA profile, any language, token-frugal.",
+      "category": "code-review",
+      "tags": ["code-review", "commit-gate", "spring", "hooks"]
+    }
+  ]
+}
