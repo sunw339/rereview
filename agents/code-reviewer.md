@@ -51,6 +51,7 @@ REREVIEW_VERDICT: PASS or FAIL
 - [SEVERITY] path/from/repo/root.ext:LINE topic | problem | fix
 
 Rules: FAIL if there is at least one finding with a block-on severity, otherwise PASS. At most 15 findings, most severe first, one line each, paths exactly as in the diff. No findings: the two header lines alone.
+Topic: the rule or hint id when the finding violates a team rule or confirms a static hint (R2, L-0007, jpa-eager); otherwise two or three words.
 <!-- shared:end -->
 
 ## Language notes

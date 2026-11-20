@@ -1,0 +1,9 @@
+coderabbitai: ⚠️ Potential issue | 🟠 Major — `OrderController.recent` returns `List<Order>` (JPA entities). Serializing entities triggers lazy loading outside the transaction. Return `List<OrderResponse>`. (src/main/java/com/example/shop/order/OrderController.java:33)
+
+greptile-apps[bot]: **logic:** `orderRepository.findById(orderId).orElseThrow()` throws `NoSuchElementException`, which becomes a 500. Use `orElseThrow(() -> new NotFoundException("order", orderId))`. (src/main/java/com/example/shop/order/OrderService.java:72)
+
+alice: Same thing again — please don't use `catch (Exception e)` with `printStackTrace()`. We let exceptions propagate to ApiExceptionHandler. (src/main/java/com/example/shop/order/OrderService.java:66)
+
+copilot-pull-request-reviewer[bot]: Consider adding pagination; this endpoint returns every order of the customer.
+
+bob: LGTM after these fixes 👍

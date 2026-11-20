@@ -2,12 +2,13 @@
 # Human override: mark the currently unreviewed files as reviewed (and optionally
 # the tests as passed) with a reason. Meant to be run only through the
 # user-invoked /rereview:waive skill. Every waiver is logged and listed in the PR body.
-# Usage: waive.sh [--tests] <reason...>
+# Usage: waive.sh [--tests] <reason...>      or      waive.sh [--tests] --reason-stdin <<'EOF'
 . "$(dirname "$0")/lib/common.sh"
 
 tests=0
 if [ "${1:-}" = "--tests" ]; then tests=1; shift; fi
-reason="$*"
+if [ "${1:-}" = "--reason-stdin" ]; then reason="$(cat | tr '\n\t' '  ')"; else reason="$*"; fi
+reason="$(printf '%s' "$reason" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
 if [ -z "$reason" ]; then echo "rereview waive: a reason is required, e.g. /rereview:waive generated code, reviewed upstream"; exit 1; fi
 if ! rr_cd_repo "$PWD"; then echo "rereview waive: not inside a git repository."; exit 1; fi
 

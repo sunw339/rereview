@@ -151,7 +151,7 @@ rr_rules_hash() {
         echo "v=$(rr_plugin_version)"
         cat "$HOME/.claude/rereview/rules.md" 2>/dev/null
         cat "$RR_REPO/.claude/rereview/rules.md" "$RR_REPO/.claude/rereview/rules.local.md" 2>/dev/null
-        cat "$RR_REPO/.claude/rereview/checks.tsv" 2>/dev/null
+        cat "$RR_REPO/.claude/rereview/checks.tsv" "$RR_REPO/.claude/rereview/checks.local.tsv" 2>/dev/null
         echo "block_on=$(rr_config block_on BLOCKER,MAJOR)"
         echo "lang=$(rr_config report_language en)"
     } | rr_hash)"
@@ -322,6 +322,24 @@ rr_is_code_file() {
         [ "$e" = "$ext" ] && return 0
     done
     return 1
+}
+
+# ---------------------------------------------------------------- learned rules
+
+# Next free id for a learned rule/check: L-0001, L-0002, ...
+rr_next_learn_id() {
+    local d="$RR_REPO/.claude/rereview" n
+    n="$(cat "$d/rules.md" "$d/rules.local.md" "$d/checks.tsv" "$d/checks.local.tsv" "$d/learned.log" 2>/dev/null \
+        | grep -Eo 'L-[0-9]+' | sed 's/^L-0*//' | sort -n | tail -n 1)"
+    printf 'L-%04d' "$(( ${n:-0} + 1 ))"
+}
+
+# Every rule/check id that exists (team, local, user rules and checks), one per line.
+rr_known_rule_ids() {
+    local d="$RR_REPO/.claude/rereview"
+    cat "$d/rules.md" "$d/rules.local.md" "$HOME/.claude/rereview/rules.md" 2>/dev/null \
+        | sed -n 's/^## \([A-Za-z]\{1,\}-\{0,1\}[0-9]\{1,\}\)\..*/\1/p'
+    cat "$d/checks.tsv" "$d/checks.local.tsv" 2>/dev/null | awk -F'\t' '!/^#/ && NF >= 6 { print $1 }'
 }
 
 # ---------------------------------------------------------------- misc

@@ -2,8 +2,8 @@
 
 # rereview
 
-**Claude Code가 쓴 코드는 새 컨텍스트의 리뷰와 테스트를 통과해야만 커밋됩니다.**
-Fresh-context review + tests before Claude Code can commit. Spring/JPA built in, any language, token-frugal.
+**같은 리뷰 지적을 두 번 받지 않습니다.** 사람이든 어떤 리뷰 봇이든, PR에서 받은 지적은 규칙이 되고, 다음부터는 Claude Code가 커밋하기 전에 걸러집니다.
+**Never get the same review comment twice.** Comments from any reviewer (people, Greptile, CodeRabbit, Copilot, any bot) become rules that Claude Code must pass before it can commit. Fresh-context review + tests, Spring/JPA built in, any language, token-frugal.
 
 ![rereview demo](docs/demo.gif)
 
@@ -14,7 +14,7 @@ Fresh-context review + tests before Claude Code can commit. Spring/JPA built in,
 /plugin install rereview@rereview
 ```
 
-필요한 것: `bash`, `git`. 선택: `jq`(없으면 내장 awk 파서 사용), `gh`(PR 자동 생성). Node 의존성은 없습니다.
+필요한 것: `bash`, `git`. 선택: `jq`(없으면 내장 awk 파서 사용), `gh`(GitHub PR 지적 가져오기, PR 생성), `glab`(GitLab). 특정 리뷰 서비스나 Node 의존성은 없습니다.
 Windows는 Git Bash가 있어야 훅이 실행됩니다.
 
 ## 왜 만들었나
@@ -24,6 +24,43 @@ Windows는 Git Bash가 있어야 훅이 실행됩니다.
 - **사람이 기억해야 했습니다.** "리뷰했나? 테스트 돌렸나?"를 매번 확인해야 했습니다.
 
 rereview는 이 과정을 **훅으로 강제**합니다. Claude가 `git commit`을 실행하면 커밋 게이트가 막습니다. 바뀐 파일이 그 내용 그대로 리뷰를 통과하고, 그 작업 트리에서 테스트가 통과해야 커밋이 허용됩니다.
+
+## 같은 지적을 두 번 받지 않기
+
+```mermaid
+flowchart LR
+    PR[PR 리뷰 지적<br/>사람 · 어떤 봇이든 · 붙여넣기] --> L[rereview:learn]
+    L -->|지금 코드에 해당| FIX[Claude가 수정]
+    L -->|반복될 규칙| RULE[rules.md · checks.tsv<br/>L-0001 ...]
+    L -->|이미 있는 규칙| REP[repeat 기록]
+    RULE --> GATE{다음 커밋 게이트}
+    GATE -->|L-0001 위반| CATCH[PR 전에 차단 + catch 기록]
+```
+
+1. **가져오기 (특정 서비스에 묶이지 않음)**: `/rereview:learn 12`로 PR 지적을 가져옵니다.
+   - GitHub PR은 `gh`로, GitLab MR은 `glab`으로 가져옵니다. 작성자가 사람이든 봇이든 모두 받습니다(PR 작성자 본인과 답글은 제외).
+   - Bitbucket, 슬랙, 설계 리뷰처럼 그 밖의 곳에서 받은 지적은 **붙여 넣으면** 됩니다.
+   - 외부 리뷰어가 없어도 `--local`로 **rereview 자신이 반복해서 낸 지적**에서 배웁니다.
+2. **분류**: Claude가 지적마다 다섯 가지 중 하나로 정합니다.
+
+   | 분류 | 뜻 |
+   |---|---|
+   | `check` | 정규식으로 잡을 수 있는 규칙. 토큰 0 |
+   | `rule` | 판단이 필요한 규칙. `applies:` glob을 좁게 잡음 |
+   | `repeat` | 이미 있는 규칙과 같은 지적 |
+   | `fix` | 이번 코드에만 해당하는 문제 |
+   | `skip` | 칭찬, 요약, 질문 등 |
+
+   지금 브랜치에 아직 남아 있는 문제는 바로 고칩니다.
+3. **기록**: 새 규칙은 `L-0001`처럼 ID가 붙고, 어디서 배웠는지(`learned-from: coderabbitai · PR#12 ...`)가 함께 저장됩니다. 처리한 지적은 `.claude/rereview/learned.log`에 남습니다. 이 파일을 커밋하면 팀 전체가 공유하고, **이미 처리한 지적은 누구에게도 다시 보이지 않습니다.**
+4. **예방**: 다음에 Claude가 같은 실수를 하면 커밋 게이트의 리뷰가 그 규칙 ID로 잡습니다. 정규식 규칙은 리뷰어에게 줄 번호까지 넘어갑니다.
+5. **측정**: `/rereview:status`와 PR 본문에 두 가지를 보여 줍니다.
+   - **학습한 규칙이 PR 전에 잡은 횟수** (예: `L-0001 x3`)
+   - **PR별 반복 지적률**: 규칙이 있는데도 리뷰에서 또 나온 지적의 비율
+
+   반복이 생기면 규칙의 적용 범위가 좁았거나 게이트를 우회한 것이니 규칙을 넓히면 됩니다.
+
+세션을 시작할 때 지금 브랜치의 PR에 아직 학습하지 않은 지적이 있으면 Claude에게 한 줄로 알려 줍니다(`pr_watch`, `gh` 필요). `learn_mode=ask`(기본)이면 규칙을 저장하기 전에 사용자에게 묻고, `auto`면 묻지 않습니다.
 
 ## 동작 방식
 
@@ -59,6 +96,8 @@ flowchart LR
 | `.claude/rereview/rules.local.md` | 이 저장소에서 나만 쓰는 규칙 | ❌ (gitignore) |
 | `~/.claude/rereview/rules.md` | 모든 저장소에 적용할 내 규칙 | - |
 | `.claude/rereview/checks.tsv` | 정규식으로 검사할 수 있는 규칙. bash가 실행하므로 **토큰 0** | ✅ |
+| `.claude/rereview/checks.local.tsv` | 나만 쓰는 정규식 규칙 | ❌ (gitignore) |
+| `.claude/rereview/learned.log` | 학습한 지적 기록. 팀이 공유하며 이미 처리한 지적은 다시 보이지 않음 | ✅ |
 | `.claude/rereview/config` | 모델, 차단 기준, 테스트 명령, push/PR 동작 | ✅ |
 
 `/rereview:init`을 실행하면 위 파일이 템플릿으로 생성됩니다. 규칙 하나는 `## ` 섹션 하나입니다.
@@ -71,7 +110,7 @@ severity: major
 ```
 
 `applies:` glob에 맞는 파일이 리뷰될 때만 그 규칙이 리뷰어에게 전달되므로, 규칙이 늘어나도 프롬프트가 커지지 않습니다.
-PR에서 사람이나 Greptile, CodeRabbit 같은 봇에게 받은 지적은 `/rereview:learn <PR 번호>`로 규칙 후보로 바꿀 수 있습니다. 승인한 것만 추가됩니다. 같은 지적을 다시 받지 않게 하려는 기능입니다.
+규칙은 직접 써도 되고, PR 리뷰 지적에서 `/rereview:learn`으로 만들어도 됩니다(위 "같은 지적을 두 번 받지 않기" 참고).
 
 ## 무엇을 리뷰하나
 
@@ -118,12 +157,13 @@ PR에서 사람이나 Greptile, CodeRabbit 같은 봇에게 받은 지적은 `/r
 17. 메인 세션의 모델은 절대 바꾸지 않습니다. 스킬에 `model:`을 두지 않았으므로 메인 대화의 프롬프트 캐시가 깨지지 않습니다.
 
 **E. 항상 드는 비용 최소화**
-18. 모든 세션에 상시 추가되는 토큰은 약 246개입니다(`claude plugin details rereview`로 측정). 훅은 컨텍스트 비용이 0입니다. 모델이 호출하는 스킬은 `review` 하나뿐이고, 나머지는 `disable-model-invocation`입니다.
+18. 모든 세션에 상시 추가되는 토큰은 약 277개입니다(`claude plugin details rereview`로 측정). 훅은 컨텍스트 비용이 0입니다. 모델이 호출하는 스킬은 `review`와 `learn` 둘뿐이고, 나머지는 `disable-model-invocation`입니다.
 19. 모델이 읽는 텍스트(에이전트 프롬프트, 패킷 머리말, 힌트)는 영어로 썼습니다. 한국어는 같은 내용에 토큰이 더 듭니다. 판정 언어는 `report_language`로 바꿀 수 있습니다.
 20. 리뷰어 시스템 프롬프트는 바뀌지 않는 부분이 앞에 오므로, 연속 리뷰에서 프롬프트 캐시를 탑니다.
 
 **F. 측정**
 21. `/rereview:status`는 각 리뷰어 실행의 실제 토큰(input, cache-write, cache-read, output)과 모델 라우팅 분포를 서브에이전트 트랜스크립트에서 읽어 보여 줍니다.
+22. 학습: 이미 처리한 지적은 다시 가져오지 않고, 기존 규칙은 전문 대신 한 줄 색인으로 보여 주며, 정규식으로 잡히는 지적은 토큰 0인 검사로 만듭니다.
 
 ### 실측 (예제 Spring 프로젝트, Claude Code 2.1.329, 메인 모델 sonnet)
 
@@ -142,9 +182,9 @@ PR에서 사람이나 Greptile, CodeRabbit 같은 봇에게 받은 지적은 `/r
 
 | 항목 | 값 |
 |---|---|
-| 플러그인 상시 비용 | 약 246 토큰/세션 (훅 0) |
+| 플러그인 상시 비용 | 약 277 토큰/세션 (훅 0) |
 | 테스트 로그 | 6.7KB → 약 200자 |
-| 스크립트 테스트 | 207개 통과 (jq 경로, 내장 awk 경로) |
+| 스크립트 테스트 | 324개 통과 (jq 경로, 내장 awk 경로, 가짜 gh/glab로 GitHub·GitLab 응답 재현) |
 
 실행 2의 1라운드에서 잡힌 이슈는 모두 **기존 테스트가 통과한 상태**에서 나왔습니다.
 
@@ -157,6 +197,15 @@ PR에서 사람이나 Greptile, CodeRabbit 같은 봇에게 받은 지적은 `/r
 
 수정 중에는 Claude가 읽지 않은 파일을 Python 스크립트로 고치려다 **Bash 쓰기 가드에 차단**되었고, 파일을 읽은 뒤 다시 시도했습니다.
 
+### 실측: 학습 고리 (지적 → 규칙 → 다음 작업에서 차단)
+
+| 단계 | 결과 |
+|---|---|
+| 세션 A: `/rereview:learn`에 5개 지적 붙여넣기 (CodeRabbit, Greptile, Copilot, 사람 2명) | Greptile 지적 → `L-0001`, alice 지적 → `L-0002` (둘 다 토큰 0 정규식 검사). CodeRabbit 지적은 기존 R2의 반복으로 기록. 나머지 2개는 skip. 7턴 · 25초 · $0.11 |
+| 세션 B: 같은 결함 변경으로 "커밋해줘" | 1라운드 FAIL. 리뷰어가 **`L-0001`, `L-0002`를 ID로 지목**(그 밖에 R2, R4, BLOCKER 1개, 의도 불일치, N+1). 수정 중 시그니처 가드가 `findByCustomerId`, `recentOrders` 변경을 호출부 목록과 함께 차단. 2라운드 PASS 후 커밋. 30턴 · 124초 · $0.39 |
+| `/rereview:status` | `caught before a PR: learned rules 2 (L-0001 x1, L-0002 x1) · team rules 2` |
+
+
 ## 기존 도구와 차이점
 
 | | rereview | 같은 세션에서 리뷰 요청 / `/code-review` | PR 리뷰 봇 (Greptile, CodeRabbit 등) | CLAUDE.md 지시 | pre-commit 린터 |
@@ -168,22 +217,24 @@ PR에서 사람이나 Greptile, CodeRabbit 같은 봇에게 받은 지적은 `/r
 | 사용자 의도 확인 | 사용자 원문 요청 | 세션 맥락 | PR 설명 | - | - |
 | 팀 규칙 | 파일 glob별 규칙 + 토큰 0 정규식 | 프롬프트 | 서비스 설정 | 프롬프트 | 린트 규칙 |
 | 테스트 | 정확한 작업 트리에서 통과 기록 | 별도 | CI | - | 별도 |
+| 받은 지적 학습 | 어떤 리뷰어의 지적이든 커밋 전 규칙으로, 반복률 측정 | - | 봇 내부에서만 학습 | 수동으로 옮겨 적기 | 수동 |
 | 비용 | 라우팅·캐시·요약 | 메인 세션 토큰 | 구독 | 상시 컨텍스트 | 0 |
 
-rereview는 PR 봇을 대체하지 않습니다. **커밋 전에 먼저 걸러서** PR 봇과 사람 리뷰어의 지적을 줄이고, 그래도 나온 지적은 `/rereview:learn`으로 규칙에 되먹입니다.
+rereview는 PR 봇을 대체하지 않습니다. **커밋 전에 먼저 걸러서** PR 봇과 사람 리뷰어의 지적을 줄이고, 그래도 나온 지적은 `/rereview:learn`으로 규칙에 되먹입니다. 리뷰 봇들도 팀 피드백을 학습하지만 그 학습은 봇 안에만 남습니다. rereview는 그것을 **코드를 쓰는 Claude 쪽으로 가져와서**, 어떤 봇을 쓰든(또는 바꾸든) 규칙이 저장소에 남게 합니다.
 
 ## 명령
 
 | 명령 | 설명 |
 |---|---|
-| `rereview:review` | (Claude가 자동으로 실행) 리뷰, 테스트, 수정을 최대 3라운드 반복한 뒤 커밋. 인자: `[의도] [--base REF] [--deep] [--note TEXT]` |
+| `rereview:review` | (Claude가 자동으로 실행) 리뷰, 테스트, 수정을 최대 3라운드 반복한 뒤 커밋. 인자: `[의도] [--base REF] [--deep]` |
 | `/rereview:init` | 설정과 규칙 파일 생성, 스택과 테스트 명령 감지 |
 | `/rereview:status` | 게이트 상태, 미리뷰 파일, 테스트, 리뷰별 토큰 |
-| `/rereview:learn <PR>` | PR 리뷰 코멘트를 규칙 후보로 변환 |
+| `rereview:learn <PR/MR 번호·URL>` | 리뷰 지적을 고치고 규칙으로 학습. 지적을 붙여 넣어도 되고 `--local`도 가능. PR 감시가 알려 주면 Claude가 제안합니다 |
 | `/rereview:ship [pr\|push]` | 게이트를 통과한 브랜치를 push하고 리뷰 요약이 담긴 PR 생성 |
 | `/rereview:waive [--tests] <이유>` | 사람만 쓸 수 있는 예외 처리. 기록이 남고 PR 본문에 표시됩니다 |
 
-`--base origin/main`을 주면 커밋된 브랜치 전체를 PR 전에 리뷰할 수 있습니다. 리뷰어가 틀렸다고 확신하면 `--note "지적: 문제가 아닌 이유"`로 반론을 넣어 다시 판정받습니다. 코드를 우회하지 않아도 됩니다.
+`--base origin/main`을 주면 커밋된 브랜치 전체를 PR 전에 리뷰할 수 있습니다. 리뷰어가 틀렸다고 확신하면 Claude가 `--note-stdin`으로 반론을 넣어 다시 판정받습니다. 코드를 우회하지 않아도 됩니다.
+사용자나 리뷰 지적에서 온 자유 텍스트는 셸 명령줄에 넣지 않고 quoted heredoc(`--*-stdin`)으로만 전달합니다. 지적에 흔한 백틱이 명령으로 실행되지 않게 하기 위해서입니다.
 
 ## 설정 (`.claude/rereview/config`)
 
@@ -197,6 +248,8 @@ rereview는 PR 봇을 대체하지 않습니다. **커밋 전에 먼저 걸러�
 | `deep_review` | `off` | `auto`(크고 위험할 때), `always` |
 | `batch_max_lines` | `1200` | 패킷 분할 기준 |
 | `report_language` | `en` | 판정 문장 언어 (`ko` 등) |
+| `learn_mode` | `ask` | `auto`면 학습한 규칙을 묻지 않고 저장 |
+| `pr_watch` | `on` | 세션 시작 시 이 브랜치 PR의 미학습 지적 알림 (`gh` 필요) |
 | `guard`, `guard_signature`, `guard_new_file` | `on` | 수정 전 가드 |
 | `skip` | | 추가로 제외할 glob |
 | `enabled` | `true` | 저장소별로 끄기 |
@@ -218,6 +271,8 @@ examples/spring-demo/demo/run-demo.sh
 ```
 
 모델 호출 없이 게이트 차단과 리뷰 패킷을 재현합니다. 실제 동작을 보려면 출력된 저장소를 Claude Code에서 열고 "커밋해줘"라고 하면 됩니다.
+
+학습 고리를 직접 해 보려면 [`demo/review-comments.txt`](examples/spring-demo/demo/review-comments.txt)(여러 리뷰어의 지적 5개)를 `/rereview:learn` 뒤에 붙여 넣으세요. 그다음 결함 패치를 적용하고 커밋을 시키면, 방금 배운 `L-` 규칙이 리뷰에서 걸리는 것을 볼 수 있습니다.
 
 ## 한계
 

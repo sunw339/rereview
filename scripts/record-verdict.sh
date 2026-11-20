@@ -73,6 +73,23 @@ else
 fi
 
 printf '%s\n' "$report" | tail -n 60 > "$pdir/report.txt"
+
+# Catches: findings whose topic is a known rule/check/hint id. For learned rules
+# (L-...) this is the "same review comment prevented before the PR" metric.
+rr_known_rule_ids > "$pdir/known_ids"
+awk '!/^#/ && NF { split($0, f, "\t"); print f[1] }' "$RR_LIB_DIR/hints.tsv" >> "$pdir/known_ids"
+printf '%s\n' n-plus-one tx-private entity-exposed >> "$pdir/known_ids"   # hints computed in hints.awk
+printf '%s\n' "$report" | LC_ALL=C awk -v ids="$pdir/known_ids" -v pk="$packet_id" -v ts="$(rr_now)" '
+    BEGIN { while ((getline l < ids) > 0) if (l != "") known[l] = 1 }
+    /^[[:space:]]*[-*][[:space:]]*\[[A-Z]+\]/ {
+        line = $0; sub(/^[[:space:]]*[-*][[:space:]]*/, "", line)
+        sev = line; sub(/\].*/, "", sev); sub(/^\[/, "", sev)
+        rest = line; sub(/^\[[A-Z]+\][[:space:]]*/, "", rest)
+        where = rest; sub(/[[:space:]].*/, "", where); gsub(/`/, "", where)
+        topic = rest; sub(/^[^[:space:]]*[[:space:]]*/, "", topic); sub(/[[:space:]]*\|.*/, "", topic)
+        n = split(topic, w, /[^A-Za-z0-9_-]+/)
+        for (i = 1; i <= n; i++) if (w[i] in known) { print ts "\t" w[i] "\t" sev "\t" where "\t" pk; break }
+    }' >> "$RR_STATE/catches.log"
 [ -n "$agent_id" ] && : > "$RR_STATE/agents/$agent_id"
 files_n="$(grep -c . "$pdir/files")"
 printf '%s\t%s\t%s\t%s\tfiles=%s\tcached=%s\tblocking=%s\tother=%s\t%s\n' \

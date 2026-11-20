@@ -6,7 +6,9 @@
 # The reviewer subagent gets only a packet path; the main conversation gets a
 # few summary lines.
 #
-# Usage: prepare-review.sh [--base REF] [--deep] [--all] [--note TEXT] [--intent TEXT] [free text = intent]
+# Usage: prepare-review.sh [--base REF] [--deep] [--all] [--session ID]
+#        [--note TEXT | --note-stdin] [--intent TEXT | --intent-stdin] [free text = intent]
+# Free text from users or review comments should come through --*-stdin (quoted heredoc).
 
 . "$(dirname "$0")/lib/common.sh"
 
@@ -22,6 +24,8 @@ while [ $# -gt 0 ]; do
         --note=*) note="$note${1#--note=} "; shift ;;
         --intent) intent="$intent$2 "; shift 2 ;;
         --intent=*) intent="$intent${1#--intent=} "; shift ;;
+        --intent-stdin) intent="$intent$(cat) "; shift ;;
+        --note-stdin) note="$note$(cat) "; shift ;;
         *) intent="$intent$1 "; shift ;;
     esac
 done
@@ -104,7 +108,7 @@ lang="$(rr_config report_language en)"
 block_on="$(rr_config block_on BLOCKER,MAJOR)"
 
 # Hint rules: built-in + team checks.
-cat "$RR_LIB_DIR/hints.tsv" "$RR_REPO/.claude/rereview/checks.tsv" 2>/dev/null | grep -v '^#' | grep . > "$work/hintrules"
+cat "$RR_LIB_DIR/hints.tsv" "$RR_REPO/.claude/rereview/checks.tsv" "$RR_REPO/.claude/rereview/checks.local.tsv" 2>/dev/null | grep -v '^#' | grep . > "$work/hintrules"
 
 # JPA entity names (for the entity-exposed hint), only for Spring projects.
 entities=""

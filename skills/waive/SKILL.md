@@ -6,6 +6,9 @@ disable-model-invocation: true
 allowed-tools: Bash(${CLAUDE_PLUGIN_ROOT}/scripts/waive.sh *)
 ---
 
-!`REREVIEW_WAIVE_BY_USER=1 ${CLAUDE_PLUGIN_ROOT}/scripts/waive.sh $ARGUMENTS`
+The user asked to waive the review gate: $ARGUMENTS
 
-Tell the user what was waived (above), in their language, in one or two lines. Do not commit unless they ask.
+If no reason was given, ask for one and stop. Otherwise run, with `--tests` first only if the user wrote it:
+`${CLAUDE_PLUGIN_ROOT}/scripts/waive.sh [--tests] --reason-stdin <<'EOF'` then the user's reason verbatim, then `EOF`.
+
+Tell the user what was waived, in their language, in one or two lines. Do not commit unless they ask.

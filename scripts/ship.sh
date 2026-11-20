@@ -3,6 +3,7 @@
 # committed state went through the gate (reviewed + tested).
 # Usage: ship.sh [push|pr] [--draft]
 . "$(dirname "$0")/lib/common.sh"
+. "$RR_LIB_DIR/learning.sh"
 
 mode="pr"; draft=""
 for a in "$@"; do
@@ -79,6 +80,7 @@ body="$RR_GITDIR/rereview-pr-body.md"
             }' "$RR_STATE/reviews.log"
         awk -F'\t' -v s="$since" '$1 >= s && $4 == "WAIVED" { print "- Waived: " $9 }' "$RR_STATE/reviews.log"
     fi
+    rr_learned_catches_since "$since"
     tcmd="$(rr_test_command)"
     if [ -n "$tcmd" ] && [ -f "$RR_STATE/tests/$tree" ]; then
         echo "- Tests: \`$tcmd\` passed on this exact tree ($(cut -f4 "$RR_STATE/tests/$tree"))"

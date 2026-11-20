@@ -10,8 +10,8 @@ for f in config rules.md checks.tsv; do
     if [ ! -f "$d/$f" ]; then cp "$RR_ROOT/templates/$f" "$d/$f"; created="$created .claude/rereview/$f"; fi
 done
 if ! grep -qs 'rules.local.md' "$RR_REPO/.gitignore"; then
-    printf '\n# rereview personal rules\n.claude/rereview/rules.local.md\n' >> "$RR_REPO/.gitignore"
-    created="$created .gitignore(+rules.local.md)"
+    printf '\n# rereview personal rules\n.claude/rereview/rules.local.md\n.claude/rereview/checks.local.tsv\n' >> "$RR_REPO/.gitignore"
+    created="$created .gitignore(+personal rule files)"
 fi
 
 echo "rereview init: ${created:-nothing new, files already exist}"

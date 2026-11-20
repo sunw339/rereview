@@ -309,6 +309,211 @@ EOF"; do
     expect_exit "guard: full-file Write that changes a used signature" 2 "$RC"
 }
 
+
+# ------------------------------------------------------------ learning from review comments
+setup_fakes() {
+    FX="$TMP_BASE/fixtures"; mkdir -p "$FX" "$TMP_BASE/bin"
+    cat > "$TMP_BASE/bin/gh" <<'EOF'
+#!/usr/bin/env bash
+# fake gh: serves JSON fixtures, evaluates --jq/-q with the real jq like gh does
+fx="$FAKE_FX"
+case "$1" in
+    auth) exit 0 ;;
+    repo) echo "acme/shop"; exit 0 ;;
+    pr) [ -f "$fx/pr_view" ] && cat "$fx/pr_view"; exit 0 ;;
+    api)
+        shift; q=""; ep=""
+        while [ $# -gt 0 ]; do case "$1" in --paginate) shift ;; --jq|-q) q="$2"; shift 2 ;; *) ep="$1"; shift ;; esac; done
+        f="$fx/$(printf '%s' "$ep" | tr '/' '_').json"
+        [ -f "$f" ] || f=/dev/null
+        if [ -n "$q" ]; then jq -r "$q" "$f"; else cat "$f"; fi ;;
+esac
+EOF
+    cat > "$TMP_BASE/bin/glab" <<'EOF'
+#!/usr/bin/env bash
+fx="$FAKE_FX"; [ "$1" = api ] || exit 0; shift
+ep=""; for a in "$@"; do case "$a" in --*) ;; *) ep="$a" ;; esac; done
+f="$fx/gl_$(printf '%s' "$ep" | tr '/' '_').json"; [ -f "$f" ] && cat "$f"; exit 0
+EOF
+    chmod +x "$TMP_BASE/bin/gh" "$TMP_BASE/bin/glab"
+    echo '{"user":{"login":"author1"}}' > "$FX/repos_acme_shop_pulls_12.json"
+    cat > "$FX/repos_acme_shop_pulls_12_comments.json" <<'EOF'
+[{"id":101,"user":{"login":"coderabbitai[bot]","type":"Bot"},"path":"src/A.java","line":33,"in_reply_to_id":null,
+  "body":"<!-- internal -->\n**Potential issue**\n\nReturn `List<OrderDto>`, not entities.\n\n```suggestion\nreturn dtos;\n```"},
+ {"id":102,"user":{"login":"alice","type":"User"},"path":"src/B.java","line":null,"original_line":7,"in_reply_to_id":null,"body":"Use the injected Clock here instead of Instant.now()."},
+ {"id":103,"user":{"login":"author1","type":"User"},"path":"src/A.java","line":33,"in_reply_to_id":null,"body":"done, fixed in abc123"},
+ {"id":104,"user":{"login":"bob","type":"User"},"path":"src/A.java","line":33,"in_reply_to_id":101,"body":"agree with the bot here"}]
+EOF
+    cat > "$FX/repos_acme_shop_pulls_12_reviews.json" <<'EOF'
+[{"id":201,"user":{"login":"greptile-apps[bot]","type":"Bot"},"body":"<details><summary>Summary</summary>Found an unbounded findAll in OrderService</details>"},
+ {"id":202,"user":{"login":"alice","type":"User"},"body":""}]
+EOF
+    echo '[{"id":301,"user":{"login":"carol","type":"User"},"body":"Please never call findAll() without paging on orders."}]' > "$FX/repos_acme_shop_issues_12_comments.json"
+    echo '{"author":{"username":"author2"}}' > "$FX/gl_projects_group%2Fshop_merge_requests_7.json"
+    cat > "$FX/gl_projects_group%2Fshop_merge_requests_7_discussions.json" <<'EOF'
+[{"notes":[{"id":901,"system":false,"author":{"username":"sonar-bot","bot":true},"position":{"new_path":"src/C.java","new_line":12},"body":"Remove this unused import"}]},
+ {"notes":[{"id":902,"system":true,"author":{"username":"x"},"body":"added 1 commit"}]},
+ {"notes":[{"id":903,"system":false,"author":{"username":"dave"},"body":"Prefer constructor injection here"}]},
+ {"notes":[{"id":904,"system":false,"author":{"username":"author2"},"body":"thanks, will do"}]}]
+EOF
+}
+
+learn_suite() {
+    new_repo learn
+    export FAKE_FX="$FX" PATH="$TMP_BASE/bin:$PATH"
+    mkdir -p .claude/rereview && cp "$ROOT/templates/rules.md" .claude/rereview/rules.md
+    git add -A && git commit -qm rules
+
+    out="$(cd "$R" && "$S/fetch-comments.sh" 12)"
+    expect_has "fetch github: header" "$out" "PR#12 (github acme/shop, author author1)"
+    expect_has "fetch github: bot inline comment" "$out" "[gh-rc-101] coderabbitai[bot](bot) src/A.java:33"
+    expect_has "fetch github: keeps generics, drops html/code" "$out" 'Return `List<OrderDto>`, not entities. [code]'
+    expect_not "fetch github: no html comment" "$out" "internal"
+    expect_has "fetch github: human + original_line" "$out" "[gh-rc-102] alice(human) src/B.java:7"
+    expect_not "fetch github: skips PR author" "$out" "gh-rc-103"
+    expect_not "fetch github: skips thread replies" "$out" "gh-rc-104"
+    expect_has "fetch github: review body from any bot" "$out" "[gh-rv-201] greptile-apps[bot](bot) (review)"
+    expect_not "fetch github: skips empty review" "$out" "gh-rv-202"
+    expect_has "fetch github: conversation comment" "$out" "[gh-ic-301] carol(human) (conversation)"
+    expect_has "fetch github: counts" "$out" "new: 4 (bot 2, human 2)"
+    out="$(cd "$R" && "$S/fetch-comments.sh" https://github.com/acme/shop/pull/12 --format tsv)"
+    expect_has "fetch github: url + tsv ref" "$out" "	PR#12"
+    out="$(cd "$R" && "$S/fetch-comments.sh" https://gitlab.example.com/group/shop/-/merge_requests/7)"
+    expect_has "fetch gitlab: bot inline" "$out" "[gl-901] sonar-bot(bot) src/C.java:12"
+    expect_has "fetch gitlab: human note" "$out" "[gl-903] dave(human) (conversation)"
+    expect_not "fetch gitlab: skips system notes" "$out" "gl-902"
+    expect_not "fetch gitlab: skips MR author" "$out" "gl-904"
+    out="$(cd "$R" && printf '%s\n' '1. coderabbitai: `x` is unused in src/D.java:4' '2) loose remark about naming' '' 'alice: please use `Clock`' '   continued line' | "$S/fetch-comments.sh" --stdin)"
+    expect_has "fetch stdin: numbered + source + location" "$out" "coderabbitai(bot) src/D.java:4"
+    expect_has "fetch stdin: pasted default source" "$out" "pasted(human) (text): loose remark"
+    expect_has "fetch stdin: joins continuation lines" "$out" 'alice(human) (text): please use `Clock` continued line'
+    out="$(cd "$R" && printf '%s\n' 'copilot-pull-request-reviewer[bot]: Consider adding pagination here.' | "$S/fetch-comments.sh" --stdin)"
+    expect_has "fetch stdin: long bot names" "$out" "copilot-pull-request-reviewer[bot](bot)"
+    mkdir -p "$R/.git/rereview/packets/p1"
+    printf '%s\n' 'REREVIEW_VERDICT: FAIL' '- [MAJOR] src/A.java:3 n-plus-one | lazy items per order | fetch join' '- [MAJOR] src/A.java:9 n-plus-one | lazy items per order | fetch join' > "$R/.git/rereview/packets/p1/report.txt"
+    out="$(cd "$R" && "$S/fetch-comments.sh" --local)"
+    expect_has "fetch local: own findings" "$out" "rereview(self) src/A.java:3: [MAJOR] n-plus-one | lazy items per order"
+    expect_has "fetch local: deduped across lines" "$out" "new: 1"
+    out="$(cd "$R" && "$S/fetch-comments.sh")"
+    expect_has "fetch: usage without input" "$out" "give a PR/MR number"
+
+    out="$(cd "$R" && "$S/learn-record.sh" <<'EOF'
+kind: check
+comments: gh-rv-201,gh-ic-301
+source: greptile-apps[bot]
+ref: PR#12
+globs: *.java
+flags: -
+regex: \.findAll\(\)[[:space:]]*;
+unless: Pageable
+message: findAll() without paging
+---
+kind: rule
+comments: gh-rc-102
+source: alice
+ref: PR#12
+where: src/B.java:7
+title: Take time from an injected Clock
+applies: **/*Service.java
+severity: minor
+why: Tests must control time.
+---
+kind: repeat
+comments: gh-rc-101
+source: coderabbitai[bot]
+ref: PR#12
+rule: R2
+EOF
+)"; rc=$?
+    expect_exit "learn-record: valid records" 0 "$rc" "$out"
+    expect_has "learn-record: check id" "$out" "added L-0001 check"
+    expect_has "learn-record: rule id" "$out" "added L-0002 rule"
+    expect_has "learn-record: rule written with provenance" "$(cat "$R/.claude/rereview/rules.md")" "learned-from: alice · PR#12 src/B.java:7"
+    out="$(cd "$R" && "$S/fetch-comments.sh" 12)"
+    expect_has "learned comments are not shown again" "$out" "new: 0"
+    expect_has "learned comments: already learned count" "$out" "already learned: 4"
+    out="$(cd "$R" && "$S/fetch-comments.sh" 12 --all)"
+    expect_has "fetch --all shows them again" "$out" "gh-rc-101"
+    for bad in 'regex: x{2,3}' 'regex: \bfoo' 'regex: a*' 'regex: (unclosed'; do
+        out="$(cd "$R" && printf 'kind: check\ncomments: c9\nsource: s\nref: r\nmessage: m\n%s\n' "$bad" | "$S/learn-record.sh")"; rc=$?
+        expect_exit "learn-record: rejects [$bad]" 1 "$rc" "$out"
+    done
+    out="$(cd "$R" && printf 'kind: repeat\ncomments: c9\nsource: s\nref: r\nrule: L-9999\n' | "$S/learn-record.sh")"; rc=$?
+    expect_exit "learn-record: repeat needs an existing id" 1 "$rc"
+    out="$(cd "$R" && printf 'kind: rule\nsource: s\nref: r\ntitle: t\nwhy: w\n' | "$S/learn-record.sh")"; rc=$?
+    expect_exit "learn-record: needs comment ids" 1 "$rc"
+    out="$(cd "$R" && printf 'kind: rule\ncomments: c10\nsource: me\nref: paste\ntitle: Local only\nwhy: mine\nscope: local\n' | "$S/learn-record.sh")"
+    expect_has "learn-record: personal scope" "$(cat "$R/.claude/rereview/rules.local.md")" "## L-0003. Local only"
+    out="$(cd "$R" && "$S/learn-index.sh")"
+    expect_has "index: learned rule with source" "$out" "L-0002 [minor] applies **/*Service.java: Take time from an injected Clock (team, from alice)"
+    expect_has "index: learned check" "$out" "L-0001 *.java: findAll() without paging"
+    expect_has "index: next id" "$out" "next id L-0004"
+
+    # learned check reaches the reviewer packet and changes the cache key
+    cat > "$R/src/main/java/com/acme/order/OrderService.java" <<'EOF'
+package com.acme.order;
+
+public class OrderService {
+    public Order find(Long id) {
+        repo.findAll();
+        return null;
+    }
+}
+EOF
+    out="$(cd "$R" && REREVIEW_TEST_COMMAND=none "$S/prepare-review.sh")"
+    pkt="$(printf '%s\n' "$out" | sed -n 's/.*packet=\([^ ]*packet.md\).*/\1/p' | head -n 1)"
+    id="$(basename "$(dirname "$pkt")")"
+    expect_has "learned check becomes a packet hint" "$(cat "$pkt")" "[L-0001] findAll() without paging"
+    expect_has "learned rule reaches the reviewer" "$(cat "$pkt")" "L-0002. Take time from an injected Clock"
+    hook record-verdict.sh "$(mkjson "{\"cwd\":\"$R\",\"hook_event_name\":\"SubagentStop\",\"agent_id\":\"lx\",\"agent_type\":\"rereview:spring-reviewer\",\"last_assistant_message\":\"REREVIEW_PACKET: $id\nREREVIEW_VERDICT: FAIL\n- [MAJOR] src/main/java/com/acme/order/OrderService.java:5 L-0001 | unpaged findAll | page it\n- [MINOR] src/main/java/com/acme/order/OrderService.java:4 naming | x | y\n- [MAJOR] src/main/java/com/acme/order/OrderService.java:5 n-plus-one | loop | join\"}")"
+    expect_has "catch recorded for learned rule" "$(cat "$R/.git/rereview/catches.log")" "L-0001	MAJOR"
+    out="$(cd "$R" && REREVIEW_TEST_COMMAND=none "$S/status.sh")"
+    expect_has "status: learned counts" "$out" "learned: 3 (rules 2, checks 1)"
+    expect_has "status: catches by learned rules" "$out" "learned rules 1 (L-0001 x1)"
+    expect_has "status: catches by built-in hints" "$out" "built-in hints 1"
+    expect_has "status: repeat rate per PR" "$out" "PR#12 1/3"
+    printf 'kind: rule\ncomments: c11\nsource: s\nref: paste\ntitle: Another\nwhy: w\n' | (cd "$R" && "$S/learn-record.sh") >/dev/null
+    out="$(cd "$R" && REREVIEW_TEST_COMMAND=none "$S/prepare-review.sh")"
+    expect_has "rule change invalidates the review cache" "$out" "review 1 file(s)"
+
+    # PR watch on session start
+    FX2="$TMP_BASE/fixtures2-$MODE"; rm -rf "$FX2"; cp -r "$FX" "$FX2"; echo 12 > "$FX2/pr_view"
+    jq '. + [{"id":105,"user":{"login":"sourcery-ai[bot]","type":"Bot"},"path":"src/E.java","line":2,"in_reply_to_id":null,"body":"Avoid catching Exception here"}]' \
+        "$FX/repos_acme_shop_pulls_12_comments.json" > "$FX2/repos_acme_shop_pulls_12_comments.json"
+    export FAKE_FX="$FX2"
+    rm -f "$R/.git/rereview/pr-watch.cache"
+    hook pr-watch.sh "$(mkjson "{\"cwd\":\"$R\"}")"
+    expect_has "pr-watch: tells about unlearned comments" "$OUT" "PR #12 for this branch has 1 review comment(s) not yet learned (sourcery-ai[bot] 1)"
+    echo 13 > "$FX2/pr_view"
+    hook pr-watch.sh "$(mkjson "{\"cwd\":\"$R\"}")"
+    expect_has "pr-watch: cached for 15 minutes" "$OUT" "PR #12"
+    rm -f "$R/.git/rereview/pr-watch.cache"; echo 12 > "$FX2/pr_view"
+    printf 'kind: skip\ncomments: gh-rc-105\nsource: x\nref: PR#12\nnote: done\n' | (cd "$R" && "$S/learn-record.sh") >/dev/null
+    hook pr-watch.sh "$(mkjson "{\"cwd\":\"$R\"}")"
+    if [ -z "$OUT" ]; then ok "pr-watch: silent when all learned"; else bad "pr-watch: silent" "$OUT"; fi
+    rm -f "$R/.git/rereview/pr-watch.cache"
+    REREVIEW_PR_WATCH=off hook pr-watch.sh "$(mkjson "{\"cwd\":\"$R\"}")"
+    if [ -z "$OUT" ]; then ok "pr-watch: can be turned off"; else bad "pr-watch: off" "$OUT"; fi
+    export FAKE_FX="$FX"
+
+    # free text never reaches a shell
+    marker="$TMP_BASE/pwned-$MODE"
+    out="$(cd "$R" && "$S/prepare-review.sh" --intent-stdin <<EOF
+use \`touch $marker\` and \$(touch $marker) literally; it's "quoted"
+EOF
+)"
+    pkt="$(printf '%s\n' "$out" | sed -n 's/.*packet=\([^ ]*packet.md\).*/\1/p' | head -n 1)"
+    if [ ! -e "$marker" ]; then ok "intent-stdin: no command execution"; else bad "intent-stdin: executed!"; fi
+    expect_has "intent-stdin: text kept literally" "$(cat "$pkt")" "use \`touch $marker\`"
+    out="$(cd "$R" && "$S/waive.sh" --reason-stdin <<'EOF'
+generated `code`, don't review
+EOF
+)"
+    expect_has "waive: reason via stdin" "$out" 'reason: generated `code`, don'"'"'t review'
+    hook capture-intent.sh "$(mkjson "{\"cwd\":\"$R\",\"session_id\":\"si\",\"prompt\":\"/rereview:review add paging to the order list\"}")"
+    expect_has "intent: /rereview:review argument kept" "$(cat "$R/.git/rereview/sessions/si/prompts")" "add paging to the order list"
+}
+
 # ------------------------------------------------------------ static checks (once)
 static_checks() {
     echo "== static"
@@ -328,11 +533,13 @@ static_checks() {
     if grep -nE '\{[0-9]+(,[0-9]*)?\}' "$S/lib/hints.tsv" | grep -v '^[0-9]*:#'; then bad "hints: no regex intervals"; else ok "hints: no regex intervals"; fi
     out="$(printf '%s\n' '    public Order find(Long id) {' '    repo.save(x);' '    private void h() {}' 'def run(self):' 'func (s *S) Do() error {' 'export function go(a) {' | LC_ALL=C awk -f "$S/lib/decls.awk" | cut -f1 | paste -sd, -)"
     if [ "$out" = "find,run,Do,go" ]; then ok "decls: extraction"; else bad "decls: extraction" "$out"; fi
+    if grep -n '^!`.*\$ARGUMENTS' "$ROOT"/skills/*/SKILL.md; then bad "skills: no \$ARGUMENTS inside shell injection"; else ok "skills: no \$ARGUMENTS inside shell injection"; fi
 }
 
 static_checks
-if command -v jq >/dev/null 2>&1; then MODE=jq; unset REREVIEW_NO_JQ; run_suite; fi
-MODE=awk; export REREVIEW_NO_JQ=1; run_suite
+setup_fakes
+if command -v jq >/dev/null 2>&1; then MODE=jq; unset REREVIEW_NO_JQ; run_suite; learn_suite; fi
+MODE=awk; export REREVIEW_NO_JQ=1; run_suite; learn_suite
 
 echo
 echo "passed: $PASS  failed: $FAIL"

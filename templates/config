@@ -34,6 +34,12 @@ report_language=en
 # Extra skip globs (comma separated), added to docs/lockfiles/binaries.
 skip=
 
+# --- learning from review comments (any reviewer: people, review bots, pasted text)
+# ask = show proposed rules and ask before saving | auto = save without asking
+learn_mode=ask
+# On session start, mention unlearned review comments on this branch's open PR (needs gh).
+pr_watch=on
+
 # --- edit guard
 guard=on
 guard_signature=on

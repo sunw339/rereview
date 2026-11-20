@@ -3,6 +3,7 @@
 # Usage: status.sh [--brief]
 . "$(dirname "$0")/lib/common.sh"
 . "$RR_LIB_DIR/usage.sh"
+. "$RR_LIB_DIR/learning.sh"
 
 brief=0; [ "${1:-}" = "--brief" ] && brief=1
 if ! rr_cd_repo "$PWD"; then echo "rereview: not inside a git repository."; exit 0; fi
@@ -45,3 +46,4 @@ if [ -f "$RR_STATE/packets.log" ]; then
     tail -n 50 "$RR_STATE/packets.log" | awk -F'\t' '{ n++; m[$4]++; t += $6 }
         END { if (n) { printf "  routing (last %d packets):", n; for (k in m) printf " %s=%d", k, m[k]; printf ", avg packet ~%d tok\n", t / n } }'
 fi
+rr_learning_summary

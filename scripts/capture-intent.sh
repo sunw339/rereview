@@ -7,7 +7,10 @@
 rr_read_input
 prompt="$(rr_json prompt)"
 [ -n "$prompt" ] || exit 0
-case "$prompt" in /*) exit 0 ;; esac          # slash commands are not requests
+case "$prompt" in
+    /rereview:review\ *) prompt="${prompt#/rereview:review }" ;;   # its argument is an intent
+    /*) exit 0 ;;                                                  # other slash commands are not requests
+esac
 [ "${#prompt}" -ge 12 ] || exit 0              # "ok", "go on", "네" ...
 cwd="$(rr_json cwd)"
 rr_cd_repo "${cwd:-$PWD}" || exit 0
