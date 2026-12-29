@@ -86,6 +86,19 @@ else
 fi
 rm -f "$RR_STATE/rejected"
 
+# One report can arrive twice: in auto permission mode the reviewer reports through
+# SubagentHandback and SubagentStop carries the same text (Claude Code 2.1.353+),
+# and both hooks run at the same moment. Claim (agent, report) atomically with
+# mkdir so reviews.log and catches.log count it once. A reviewer that was sent
+# back and replies with a different report hashes differently and is recorded.
+if [ -n "$agent_id" ]; then
+    rhash="$(printf '%s\n' "$report" | sed 's/[[:space:]]*$//' | grep -v '^$' | rr_hash)"
+    if ! mkdir "$RR_STATE/agents/$agent_id.$rhash" 2>/dev/null; then
+        rr_log "verdict duplicate packet=$packet_id agent=$agent_id event=$event - already recorded"
+        exit 0
+    fi
+fi
+
 # Findings -> "SEVERITY<TAB>path"
 printf '%s\n' "$report" | sed -n 's/^[[:space:]]*[-*][[:space:]]*\[\([A-Z]*\)\][[:space:]]*\([^[:space:]]*\).*/\1	\2/p' \
     | awk -F'\t' '{ p = $2; gsub(/`/, "", p); sub(/^\.\//, "", p); sub(/:[0-9,-]*$/, "", p); sub(/[:,;]+$/, "", p); print $1 "\t" p }' > "$pdir/findings.tsv"

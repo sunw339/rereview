@@ -156,6 +156,16 @@ run_suite() {
     hook record-verdict.sh "$(mkjson "{\"cwd\":\"$R\",\"hook_event_name\":\"PostToolUse\",\"tool_name\":\"SubagentHandback\",\"agent_id\":\"a3\",\"agent_type\":\"rereview:spring-reviewer\",\"tool_input\":{\"message\":\"REREVIEW_PACKET: $id2\nREREVIEW_VERDICT: PASS\"}}")"
     hook record-verdict.sh "$(mkjson "{\"cwd\":\"$R\",\"hook_event_name\":\"SubagentStop\",\"stop_hook_active\":false,\"agent_id\":\"a3\",\"agent_type\":\"rereview:spring-reviewer\",\"last_assistant_message\":\"done\"}")"
     if [ -z "$OUT" ]; then ok "verdict: handback then stop is quiet"; else bad "verdict: handback" "$OUT"; fi
+    # Auto permission mode (Claude Code 2.1.353+): the same report arrives through both hooks.
+    dup="REREVIEW_PACKET: $id2\nREREVIEW_VERDICT: PASS\n- [MINOR] src/main/java/com/acme/order/OrderService.java:5 catch-broad | x | y"
+    r0="$(grep -c . "$R/.git/rereview/reviews.log")"; c0="$(grep -c . "$R/.git/rereview/catches.log" 2>/dev/null)"
+    hook record-verdict.sh "$(mkjson "{\"cwd\":\"$R\",\"hook_event_name\":\"PostToolUse\",\"tool_name\":\"SubagentHandback\",\"agent_id\":\"a4\",\"agent_type\":\"rereview:spring-reviewer\",\"tool_input\":{\"message\":\"$dup\"}}")"
+    hook record-verdict.sh "$(mkjson "{\"cwd\":\"$R\",\"hook_event_name\":\"SubagentStop\",\"stop_hook_active\":false,\"agent_id\":\"a4\",\"agent_type\":\"rereview:spring-reviewer\",\"last_assistant_message\":\"$dup\\n\"}")"
+    if [ -z "$OUT" ]; then ok "verdict: duplicate delivery is quiet"; else bad "verdict: duplicate delivery" "$OUT"; fi
+    expect_exit "verdict: same report through both hooks is one review" "$((r0 + 1))" "$(grep -c . "$R/.git/rereview/reviews.log")"
+    expect_exit "verdict: same report through both hooks counts catches once" "$((${c0:-0} + 1))" "$(grep -c . "$R/.git/rereview/catches.log")"
+    hook record-verdict.sh "$(mkjson "{\"cwd\":\"$R\",\"hook_event_name\":\"SubagentStop\",\"stop_hook_active\":false,\"agent_id\":\"a4\",\"agent_type\":\"rereview:spring-reviewer\",\"last_assistant_message\":\"REREVIEW_PACKET: $id2\nREREVIEW_VERDICT: PASS\"}")"
+    expect_exit "verdict: a different report from the same reviewer is recorded" "$((r0 + 2))" "$(grep -c . "$R/.git/rereview/reviews.log")"
     hook commit-gate.sh "$(mkjson "{\"cwd\":\"$R\",\"tool_input\":{\"command\":\"git commit -m x\"}}")"
     expect_has "gate: reviewed but tests missing" "$OUT" "tests: not passed"
     expect_not "gate: no unreviewed after PASS" "$OUT" "not reviewed"
